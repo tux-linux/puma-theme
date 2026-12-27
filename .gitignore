@@ -1,5 +1,6 @@
 # Extracted Apple system resources / VM artifacts (not redistributable)
 build/
+work/
 *.rsrc
 *.bak
 *.orig

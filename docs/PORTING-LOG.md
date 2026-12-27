@@ -110,3 +110,122 @@ end; earlier entries are kept intact and mistakes are corrected explicitly.
   `HIServices`, `CoreGraphics`, `AppKit`, WindowServer.
 - Back up Jaguar system files and run safe resource experiments on a
   disposable copy/overlay first.
+
+## Controlled TestUI harness and pxm artwork merge
+
+- Wrote `scripts/testui.c` (Carbon) to display a deterministic window with
+  push buttons (OK, pulsing Default, Cancel, Disabled), checkboxes, radios,
+  popup, editable/password/static text, determinate and indeterminate
+  progress bars, slider, horizontal/vertical scrollbars, tabs, group box,
+  disclosure triangle and separator, plus an inactive second window.
+- Built a framebuffer capture helper (`puma-capture`), mouse move/click
+  helpers (`puma-mouse`, `puma-move`) and kept compiled binaries in
+  `/Users/nicolas/puma-tools/` on the VMs (guest `/tmp` is wiped on reboot).
+- Merged Puma `pxm#` pixel data into Jaguar's `Extras.rsrc` with
+  `tools/build_extras.py`:
+  - 630 shared IDs copied directly (identical canvas geometry and state
+    count), 8 transplanted into same-geometry slots with extra states,
+    4 geometry/state mismatches left as Jaguar, 51 Jaguar-only IDs kept.
+  - Installed atomically (temp file in same directory + `mv`); MD5
+    `e1f880c0fcd885c71327bfc34fc6cd89`.
+  - Puma `pxm#` artwork accounts for most Aqua tone/reflection differences
+    (buttons, radios, checkboxes, etc.).
+- Lesson: replace mapped system files **atomically** (`cp` to a new file in
+  the same directory then `mv`). In-place `cp` over a mapped executable
+  produced stale/zero runtime pages and inconsistent results.
+- Backups kept on Jaguar in `/var/backups/`:
+  `Extras.rsrc.jaguar-orig`, `HIServices.jaguar-orig`,
+  `LucidaGrande.dfont.jaguar-orig`, `CoreGraphics.jaguar-orig`,
+  `HIToolbox.jaguar-orig`.
+
+## Puma text shadows (HIServices)
+
+- Found Jaguar's `HIServices` text-shadow style table at file offset
+  `0x46114`, records of 16 bytes `>4hII` (outsets, style pointer, mask).
+  Records 1..4 were zeroed in Jaguar; Puma has:
+  - rec1 `(1,2,4,2)` ptr `0x9303f2f4` mask `0x5`
+  - rec2 `(1,2,4,2)` ptr `0x9303f33c` mask `0x5`
+  - rec3 `(1,2,3,2)` ptr `0x9303f2f4` mask `0x7`
+  - rec4 `(1,2,4,2)` ptr `0x9303f380` mask `0x5`
+- `tools/patch_text_shadows.py` fills those records using Jaguar's native
+  style descriptor strings. Patched binary MD5
+  `298661ae0dca5ce5a9afcf1d09566816`.
+- Verified via runtime probe that `CoreAppearanceGetFontCGStyle` and
+  `CoreAppearanceGetFontShadowOutsets` return Puma styles/outsets. Menu bar,
+  window title and push-button text shadows now render.
+
+## Puma font and unquantized glyph rendering
+
+- Installed Puma's `LucidaGrande.dfont` (559,389 bytes, MD5
+  `366abb052da001070e6c190d88c1aa77`) over Jaguar's (2,795,041 bytes),
+  renamed font caches to `.jagorig` and rebooted.
+- Text still differed subtly. Direct CoreGraphics probes showed Jaguar's
+  `CGFontShouldQuantize` (`0x9372c2f0`) returns true, selecting libCGATS's
+  quantized glyph bitmap path with a coarser subpixel phase grid.
+- `tools/patch_coregraphics_text.py` changes its return to false (`li r3,0`
+  at file offset `0x3c2f3`, `li r3,1; blr` -> `li r3,0; blr`), keeping the
+  plain 8-bit path. Patched CoreGraphics MD5
+  `d1c018291f938dc5c6ac6eaca1a62f33`, installed atomically and rebooted.
+- Verified single-glyph renders at fractional x and size 14 match Puma with
+  diff sum 0, and menu/title/button direct CG renders match Puma.
+
+## Slider and scrollbar geometry (HIToolbox)
+
+- Puma `tinf` offsets `0x24`/`0x26` are horizontal/vertical slider thumb
+  width parameters (19/20 px). Jaguar `GetTrackLayoutID` hardcodes a 21.0 px
+  minimum thumb width for plain sliders (`lis r0,0x41a8`), making slider
+  travel 2 px shorter.
+- Jaguar `GetThumbWidth` calls `_ceilf`, giving proportional scrollbar
+  thumbs one extra pixel of width (e.g. 62 vs Puma 61).
+- `tools/patch_hitoolbox_layout.py`:
+  - `GetTrackLayoutID` at `0x92bde484`: `addi r9,r9,-1` -> `li r9,0` so
+    plain sliders use the orientation/theme path.
+  - `GetThumbWidth` at `0x92be1b94`: BL to `ceilf` redirected to a 40-byte
+    trampoline at `0x92ba0f24` computing `-ceilf(-f31)` (floor).
+  - Trampoline saves LR at `8(r1)` before `stwu r1,-32(r1)`; an earlier
+    version saved LR in `r0` across the `ceilf` call and hung because the
+    called function clobbered `r0`.
+  - Resulting MD5 `f2e445a982d505e3232dd401bfb5c7fe`, installed atomically.
+- Verified with `trackgeo` probes and the real TestUI window after reboot:
+  slider and horizontal scrollbar regions are now **0 diff pixels** vs Puma
+  (previously 374 and 183).
+
+## Current TestUI comparison (Puma vs Jaguar, after all patches)
+
+Regions with **0 different pixels** (active window unless noted):
+inactive window, push OK/Cancel/Disabled, checkboxes, radios, popup,
+editable text, password field, static text, tabs, group box, disclosure
+triangle, separator, slider and horizontal scrollbar.
+
+Remaining differences:
+
+- **Animated controls**: default push button (pulsing, ~2,131 px) and
+  determinate (~1,190 px) / indeterminate (~2,814 px) progress bars change
+  every frame; single-frame diffs are phase differences, not yet proven
+  identical.
+- **Vertical scrollbar thumb** (508 px, max channel diff 13, mean ~0):
+  same geometry, but fill tiling phase differs by 2 rows and cap frames
+  differ (Puma uses top cap frame 14 / bottom 5; Jaguar uses 13 / 6). The
+  Puma pxm# artwork bytes are identical after the merge; rendering order or
+  fill origin in HIToolbox's LayoutEngine differs. Naively copying Puma v1
+  `layo` 420 into Jaguar's v2 Extras crashes (`Bus error`, rc 138); restored
+  Extras immediately. `work/Extras-test-layo420.rsrc` is a failed artifact,
+  not for deployment.
+- **Window title text** is shifted 1 px right on Jaguar (same glyph
+  width/height).
+- **Menu bar text** differs by about a 0.5 px horizontal phase; glyph
+  rasterization matches, so this is HIToolbox menu-text placement.
+- **Titlebar / menu-bar background** has small ±1–2 tone differences over
+  wide areas (max larger at corners/text). `clut`/`clr#`/`plut`/`tmet`/
+  `tinf` structural differences remain unmerged:
+  - `clut`: Puma 2000/2001/2002 have 215/209/3 entries vs Jaguar
+    251/212/218; Jaguar adds 2004.
+  - `clr#`: 47 Puma vs 48 Jaguar entries.
+  - `plut`: 6 IDs, small differences in 2/3/386/387.
+  - `tmet`: Puma 300 bytes vs Jaguar 400 bytes; `tinf` flags/trailing bytes
+    differ and `tdat` reference map updated.
+- **Dock / desktop / menu-bar bottom edge** differences still to
+  investigate (Puma Dock references `left.pdf`/`middle.pdf`/`right.pdf`,
+  Jaguar uses `Aqua Blue` assets; menu-bar bottom-edge colors differ).
+- Note: `CreateNewWindow` content rect `(120,70)-(1020,650)`; the window's
+  titlebar frame is above it (screen y≈50..70 active, y≈670..690 inactive).
