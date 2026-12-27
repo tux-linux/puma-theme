@@ -12,6 +12,7 @@ Reproducible build steps:
   - LucidaGrande.dfont: Puma font
   - preference pane icons: Puma 10.1 TIFFs for the icons Jaguar changed
   - Clock.menu: Puma Clock bundle with class-name compatibility edits
+  - Dock.app: Puma PDF-derived Dock background patterns + binary code cave
 Then upload, back up pristine files, atomically install, rename font caches,
 and (by default) reboot and verify MD5s.
 """
@@ -30,6 +31,7 @@ sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
     CLOCK_BUNDLE,
+    DOCK_BUNDLE,
     PUMA_CLOCK_MD5,
     PUMA_EXTRAS_MD5,
     PUMA_FONT_MD5,
@@ -52,6 +54,7 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
     puma_font = Path(cfg.get("PUMA_FONT", ""))
     puma_clock = Path(cfg.get("PUMA_CLOCK_BUNDLE", ""))
     puma_pref_panes = Path(cfg.get("PUMA_PREF_PANES", ""))
+    puma_dock_resources = Path(cfg.get("PUMA_DOCK_RESOURCES", ""))
     if not cfg.get("PUMA_EXTRAS") or not puma_extras.exists():
         raise SystemExit("Set PUMA_EXTRAS to Puma 10.1 Extras.rsrc")
     if not cfg.get("PUMA_FONT") or not puma_font.exists():
@@ -60,6 +63,10 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
         raise SystemExit("Set PUMA_CLOCK_BUNDLE to the extracted Puma 10.1 Clock.menu")
     if not cfg.get("PUMA_PREF_PANES") or not puma_pref_panes.is_dir():
         raise SystemExit("Set PUMA_PREF_PANES to Puma's PreferencePanes resource root")
+    if not cfg.get("PUMA_DOCK_RESOURCES") or not puma_dock_resources.is_dir():
+        raise SystemExit(
+            "Set PUMA_DOCK_RESOURCES to Puma 10.1 Dock.app's Resources directory"
+        )
     if md5_file(puma_extras) != PUMA_EXTRAS_MD5:
         raise SystemExit(f"Unexpected Puma Extras.rsrc MD5 for {puma_extras}")
     if md5_file(puma_font) != PUMA_FONT_MD5:
@@ -128,6 +135,19 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             raise SystemExit(
                 f"Built Clock.menu/{rel} has MD5 {got}, expected {expected}"
             )
+    # Puma-style Dock.app: Puma PDF-derived patterns painted by a PPC code cave.
+    run_tool([
+        py, str(tools / "patch_dock.py"),
+        "--input", str(orig_dir / DOCK_BUNDLE["key"]),
+        "--puma-resources", str(puma_dock_resources),
+        "--output", str(stage_dir / DOCK_BUNDLE["key"]),
+    ])
+    for rel, expected in DOCK_BUNDLE["final_files"].items():
+        got = md5_file(stage_dir / DOCK_BUNDLE["key"] / rel)
+        if got != expected:
+            raise SystemExit(
+                f"Built Dock.app/{rel} has MD5 {got}, expected {expected}"
+            )
 
     for t in TARGETS:
         path = stage_dir / t["key"]
@@ -185,6 +205,34 @@ def make_install_script(cfg: dict[str, str]) -> str:
         "{ echo 'Current Clock.menu is not pristine and backup is missing'; exit 1; }; "
         "tar -cf \"$CB\" -C \"$(dirname \"$CT\")\" \"$(basename \"$CT\")\"; fi",
     ]
+    # Dock.app bundle: verify staged files and ensure an original bundle backup.
+    db = DOCK_BUNDLE
+    lines += [
+        f"DS='{remote_stage}/{db['key']}'",
+        f"DT='{db['path']}'",
+        f"DB=\"$BACKUP_DIR/{db['backup']}\"",
+        "[ -d \"$DT\" ] || { echo 'Dock.app is missing'; exit 1; }",
+    ]
+    for rel, expected in db["final_files"].items():
+        lines += [
+            f"got=$(md5 -q \"$DS/{rel}\")",
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Staged MD5 mismatch: Dock.app/{rel}'; exit 1; }}",
+        ]
+    lines += [
+        "if [ ! -f \"$DB\" ]; then "
+        f"got=$(md5 -q \"$DT/Contents/MacOS/Dock\"); "
+        f"[ \"$got\" = '{db['orig_binary']}' ] || "
+        "{ echo 'Current Dock.app is not pristine and backup is missing'; exit 1; }; "
+        "tar -cf \"$DB\" -C \"$(dirname \"$DT\")\" \"$(basename \"$DT\")\"; "
+        "else "
+        "DCK=/tmp/puma-dock-backup-check.$$; rm -rf \"$DCK\"; mkdir -p \"$DCK\"; "
+        "tar -xf \"$DB\" -C \"$DCK\"; "
+        f"got=$(md5 -q \"$DCK/Dock.app/Contents/MacOS/Dock\"); "
+        f"[ \"$got\" = '{db['orig_binary']}' ] || "
+        "{ echo 'Existing Dock.app backup MD5 mismatch'; rm -rf \"$DCK\"; exit 1; }; "
+        "rm -rf \"$DCK\"; fi",
+    ]
     # Create missing backups, preserving permissions.
     for t in TARGETS:
         lines += [
@@ -217,6 +265,21 @@ def make_install_script(cfg: dict[str, str]) -> str:
         "mv \"$CT\" \"$COLD\"",
         "mv \"$CTMP\" \"$CT\"",
         "rm -rf \"$COLD\"",
+    ]
+    # Install Dock.app as a clean directory bundle, swapping it in place.
+    lines += [
+        "DD=$(dirname \"$DT\")",
+        "DTMP=\"$DD/.Dock.app.puma-new.$$\"",
+        "DOLD=\"$DD/.Dock.app.puma-old.$$\"",
+        "rm -rf \"$DTMP\" \"$DOLD\"",
+        "cp -R \"$DS\" \"$DTMP\"",
+        "chown -R root:wheel \"$DTMP\"",
+        "find \"$DTMP\" -type d -exec chmod 755 {} \\;",
+        "find \"$DTMP\" -type f -exec chmod 644 {} \\;",
+        "chmod 755 \"$DTMP/Contents/MacOS/Dock\"",
+        "mv \"$DT\" \"$DOLD\"",
+        "mv \"$DTMP\" \"$DT\"",
+        "rm -rf \"$DOLD\"",
     ]
     # Rename/remove stale font caches; keep first originals as .jagorig.
     for cache in (
@@ -271,6 +334,7 @@ def main() -> int:
     for t in TARGETS:
         print(f"  {t['name']}: {t['final_md5']}")
     print(f"  Clock.menu/Contents/MacOS/Clock: {CLOCK_BUNDLE['final_files']['Contents/MacOS/Clock']}")
+    print(f"  Dock.app/Contents/MacOS/Dock: {DOCK_BUNDLE['final_files']['Contents/MacOS/Dock']}")
 
     print("Uploading staged artifacts...")
     upload_stage(remote, stage_dir)

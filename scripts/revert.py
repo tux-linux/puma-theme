@@ -4,8 +4,9 @@
 Run on the host; uses the same untracked scripts/vm.local / environment
 configuration as scripts/deploy.py.  Restores:
   HIToolbox, Extras.rsrc, HIServices, CoreGraphics, LucidaGrande.dfont,
-  the four Puma preference pane icons, and the original Clock.menu bundle
-and the original font cache names, then reboots and verifies MD5s.
+  the four Puma preference pane icons, the original Clock.menu bundle,
+  and the original Dock.app bundle, plus the original font cache names,
+  then reboots and verifies MD5s.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
     CLOCK_BUNDLE,
+    DOCK_BUNDLE,
     TARGETS,
     Remote,
     load_config,
@@ -46,6 +48,11 @@ def make_revert_script(cfg: dict[str, str]) -> str:
     lines += [
         f"CB=\"$BACKUP_DIR/{cb['backup']}\"",
         "[ -f \"$CB\" ] || { echo 'Missing backup: '" + cb["backup"] + "; exit 1; }",
+    ]
+    db = DOCK_BUNDLE
+    lines += [
+        f"DB=\"$BACKUP_DIR/{db['backup']}\"",
+        "[ -f \"$DB\" ] || { echo 'Missing backup: '" + db["backup"] + "; exit 1; }",
     ]
     # Atomically restore targets.
     for t in TARGETS:
@@ -82,6 +89,31 @@ def make_revert_script(cfg: dict[str, str]) -> str:
         "if [ -d \"$CT\" ]; then mv \"$CT\" \"$COLD\"; fi",
         "mv \"$CR/Clock.menu\" \"$CT\"",
         "rm -rf \"$CR\" \"$COLD\"",
+    ]
+    # Restore Dock.app from its tar backup, verifying the original files.
+    lines += [
+        f"DT='{db['path']}'",
+        "DD=$(dirname \"$DT\")",
+        "DR=\"$DD/.Dock.app.revert.$$\"",
+        "DOLD=\"$DD/.Dock.app.puma-old.$$\"",
+        "rm -rf \"$DR\" \"$DOLD\"",
+        "mkdir \"$DR\"",
+        "tar -xf \"$DB\" -C \"$DR\"",
+    ]
+    for rel, expected in db["orig_files"].items():
+        lines += [
+            f"got=$(md5 -q \"$DR/Dock.app/{rel}\")",
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Dock.app backup content mismatch: {rel}'; exit 1; }}",
+        ]
+    lines += [
+        "chown -R root:wheel \"$DR/Dock.app\"",
+        "find \"$DR/Dock.app\" -type d -exec chmod 755 {} \\;",
+        "find \"$DR/Dock.app\" -type f -exec chmod 644 {} \\;",
+        "chmod 755 \"$DR/Dock.app/Contents/MacOS/Dock\"",
+        "if [ -d \"$DT\" ]; then mv \"$DT\" \"$DOLD\"; fi",
+        "mv \"$DR/Dock.app\" \"$DT\"",
+        "rm -rf \"$DR\" \"$DOLD\"",
     ]
     # Restore original font caches.
     for cache in (

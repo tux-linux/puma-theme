@@ -15,6 +15,7 @@ Recognized settings:
   PUMA_FONT         local path to Puma 10.1 LucidaGrande.dfont
   PUMA_CLOCK_BUNDLE local path to Puma 10.1 Clock.menu bundle
   PUMA_PREF_PANES   local root of Puma 10.1 PreferencePanes resources
+  PUMA_DOCK_RESOURCES local Puma 10.1 Dock.app Resources directory
   BUILD_DIR         local artifact directory (default: build/deploy)
   BACKUP_DIR        guest backup directory (default: /var/backups)
   WAIT_SSH_TIMEOUT  seconds to wait for the guest to come back (default 180)
@@ -63,6 +64,60 @@ CLOCK_BUNDLE = {
         "Contents/Resources/Clock_BaseWhite.tif": "540fc78ebe10b674e2612c2379ceb84a",
         "Contents/Resources/English.lproj/InfoPlist.strings": "08ad6a147a85d2c3e17bb5525243cca1",
         "Contents/Resources/English.lproj/Localizable.strings": "1d10fdcd9051ec32e843c769ede4ad24",
+    },
+}
+
+# Jaguar's Dock.app keeps its executable and resources, but its background
+# drawing calls are redirected to a Puma-style CGPattern painter and Puma's
+# PDF-derived PNG textures are added.  Puma's original Dock could not run on
+# Jaguar (it needs 10.1-only private HIServices symbols), so the whole bundle
+# is backed up as a tar and installed/reverted by directory swap like Clock.
+DOCK_BUNDLE = {
+    "key": "Dock",
+    "name": "Dock.app",
+    "path": "/System/Library/CoreServices/Dock.app",
+    "backup": "Dock.app.jaguar-orig.tar",
+    "orig_binary": "bd6348ff2a35841d54325cf00381e7af",
+    "orig_files": {
+        "Contents/Info.plist": "224aec5f2af18525cb70f2bbaf764a07",
+        "Contents/MacOS/Dock": "bd6348ff2a35841d54325cf00381e7af",
+        "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
+        "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
+        "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
+        "Contents/Resources/English.lproj/default.plist": "4a293f2cd8ec171ddaec4f6eec92a0be",
+        "Contents/Resources/English.lproj/DockMenus.plist": "de7718ecbd4190bdfee61dd9b45a3627",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "2ff4d5ac38285cc436b035f56a413623",
+        "Contents/Resources/finder.png": "646d8d4f3381afd63b081c63ee5aff62",
+        "Contents/Resources/notfound.png": "20c052a1693df65c278984d03956ef1d",
+        "Contents/Resources/poof.png": "7760262ca69d8c70ace070496b8caf9e",
+        "Contents/Resources/resizecursor.png": "253ded134c316de4238f27a84796ac0c",
+        "Contents/Resources/resizecursorv.png": "374768d67524e914324cb4ead56d6ce8",
+        "Contents/Resources/trashempty.png": "4fbfb3e18c43a974f626e178ac0d19e5",
+        "Contents/Resources/trashfull.png": "87ab80192ed03f1d8b670264df2585ba",
+        "Contents/Resources/url.png": "aaac240140ac228fa79b8607071bfc55",
+        "Contents/version.plist": "637a207b8178ce92849e11da7f48d839",
+    },
+    "final_files": {
+        "Contents/Info.plist": "224aec5f2af18525cb70f2bbaf764a07",
+        "Contents/MacOS/Dock": "324c8723fa74a19b9671ec537ba83441",
+        "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
+        "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
+        "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
+        "Contents/Resources/English.lproj/default.plist": "4a293f2cd8ec171ddaec4f6eec92a0be",
+        "Contents/Resources/English.lproj/DockMenus.plist": "de7718ecbd4190bdfee61dd9b45a3627",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "2ff4d5ac38285cc436b035f56a413623",
+        "Contents/Resources/finder.png": "646d8d4f3381afd63b081c63ee5aff62",
+        "Contents/Resources/left.png": "7557821773042fb4025b68d3a195fef4",
+        "Contents/Resources/middle.png": "62468db88b1b46702a7fd7b2e8a6167c",
+        "Contents/Resources/notfound.png": "20c052a1693df65c278984d03956ef1d",
+        "Contents/Resources/poof.png": "7760262ca69d8c70ace070496b8caf9e",
+        "Contents/Resources/resizecursor.png": "253ded134c316de4238f27a84796ac0c",
+        "Contents/Resources/resizecursorv.png": "374768d67524e914324cb4ead56d6ce8",
+        "Contents/Resources/right.png": "0360b94462cbb660e47b0b30c4011895",
+        "Contents/Resources/trashempty.png": "4fbfb3e18c43a974f626e178ac0d19e5",
+        "Contents/Resources/trashfull.png": "87ab80192ed03f1d8b670264df2585ba",
+        "Contents/Resources/url.png": "aaac240140ac228fa79b8607071bfc55",
+        "Contents/version.plist": "637a207b8178ce92849e11da7f48d839",
     },
 }
 
@@ -194,6 +249,7 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
         "PUMA_FONT",
         "PUMA_CLOCK_BUNDLE",
         "PUMA_PREF_PANES",
+        "PUMA_DOCK_RESOURCES",
         "BUILD_DIR",
         "BACKUP_DIR",
         "WAIT_SSH_TIMEOUT",
@@ -349,6 +405,66 @@ class Remote:
                     f"{t['orig_md5']}.  Is the guest already patched without a backup?"
                 )
 
+        # Fetch the pristine Jaguar Dock.app from its tar backup (or from the
+        # installed bundle if it has not been backed up yet).
+        db = DOCK_BUNDLE
+        dock_fetch = "/tmp/puma-on-jaguar-fetch-dock"
+        backup_dir = self.cfg.get("BACKUP_DIR", "/var/backups")
+        dock_script = "\n".join(
+            [
+                "set -e",
+                f"rm -rf {dock_fetch}",
+                f"mkdir -p {dock_fetch}",
+                "chmod 755 " + dock_fetch,
+                f"B='{backup_dir}/{db['backup']}'",
+                f"T='{db['path']}'",
+                "if [ -f \"$B\" ]; then tar -xf \"$B\" -C "
+                + dock_fetch
+                + "; else cp -R \"$T\" "
+                + dock_fetch
+                + "/Dock.app; fi",
+                f"tar -C {dock_fetch} -cf - Dock.app",
+            ]
+        ) + "\n"
+        try:
+            dock_tar = self.sudo_sh(dock_script)
+        finally:
+            self.sudo_sh(f"rm -rf {dock_fetch}\n")
+        dock_dir = dest_dir / DOCK_BUNDLE["key"]
+        if dock_dir.exists():
+            shutil.rmtree(dock_dir)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(dock_tar), mode="r:") as tf:
+            for member in tf.getmembers():
+                name = member.name.lstrip("./")
+                if not name.startswith("Dock.app") or name == "Dock.app":
+                    continue
+                rel = name[len("Dock.app/") :]
+                if not rel:
+                    continue
+                out = dock_dir / rel
+                if member.isdir():
+                    out.mkdir(parents=True, exist_ok=True)
+                elif member.isfile():
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    src = tf.extractfile(member)
+                    if src is None:
+                        continue
+                    out.write_bytes(src.read())
+                    out.chmod(member.mode & 0o777)
+        if not dock_dir.is_dir():
+            raise SystemExit("Missing fetched original Dock.app")
+        for rel, expected in db["orig_files"].items():
+            path = dock_dir / rel
+            if not path.is_file():
+                raise SystemExit(f"Missing fetched original Dock.app/{rel}")
+            got = md5_file(path)
+            if got != expected:
+                raise SystemExit(
+                    f"Guest original for Dock.app/{rel} has MD5 {got}, expected "
+                    f"{expected}.  Is the guest already patched without a backup?"
+                )
+
     def verify_installed(self, which: str) -> None:
         field = "orig_md5" if which == "orig" else "final_md5"
         lines = ["set -e"]
@@ -372,6 +488,21 @@ class Remote:
                 "[ ! -e \"$T/Contents/MacOS/Clock\" ] || "
                 "{ echo 'Unexpected Clock executable after revert'; exit 1; }"
             )
+        db = DOCK_BUNDLE
+        dfiles = db["orig_files"] if which == "orig" else db["final_files"]
+        lines.append(f"T='{db['path']}'")
+        for rel, expected in dfiles.items():
+            lines.append(
+                f"got=$(md5 -q \"$T/{rel}\"); "
+                f"[ \"$got\" = '{expected}' ] || "
+                f"{{ echo 'MD5 mismatch for Dock.app/{rel}: ' \"$got\"; exit 1; }}"
+            )
+        if which == "orig":
+            for extra in ("left.png", "middle.png", "right.png"):
+                lines.append(
+                    f"[ ! -e \"$T/Contents/Resources/{extra}\" ] || "
+                    f"{{ echo 'Unexpected Dock.app/Contents/Resources/{extra} after revert'; exit 1; }}"
+                )
         lines.append("echo OK")
         out = self.sudo_sh("\n".join(lines) + "\n")
         if b"OK" not in out:
@@ -413,6 +544,31 @@ def upload_stage(remote: Remote, stage_dir: Path) -> None:
                 info.size = len(data)
                 info.mode = 0o755 if rel.endswith("/MacOS/Clock") else 0o644
                 tf.addfile(info, io.BytesIO(data))
+        db = DOCK_BUNDLE
+        bundle_dir = stage_dir / db["key"]
+        if not bundle_dir.is_dir():
+            raise SystemExit(f"Missing staged bundle directory {bundle_dir}")
+        root_info = tarfile.TarInfo(db["key"])
+        root_info.type = tarfile.DIRTYPE
+        root_info.mode = 0o755
+        tf.addfile(root_info)
+        for dirpath, dirnames, filenames in os.walk(bundle_dir):
+            dirnames.sort()
+            filenames.sort()
+            for d in dirnames:
+                p = Path(dirpath) / d
+                info = tarfile.TarInfo(p.relative_to(stage_dir).as_posix())
+                info.type = tarfile.DIRTYPE
+                info.mode = 0o755
+                tf.addfile(info)
+            for f in filenames:
+                p = Path(dirpath) / f
+                rel = p.relative_to(stage_dir).as_posix()
+                data = p.read_bytes()
+                info = tarfile.TarInfo(rel)
+                info.size = len(data)
+                info.mode = 0o755 if rel.endswith("/MacOS/Dock") else 0o644
+                tf.addfile(info, io.BytesIO(data))
     remote_stage = "/tmp/puma-on-jaguar-stage"
     remote.check(f"rm -rf {remote_stage}")
     remote.check(f"mkdir -p {remote_stage}")
@@ -430,6 +586,13 @@ def upload_stage(remote: Remote, stage_dir: Path) -> None:
             f"got=$(md5 -q '{remote_stage}/{cb['key']}/{rel}'); "
             f"[ \"$got\" = '{expected}' ] || "
             f"{{ echo 'Staged MD5 mismatch for Clock.menu/{rel}'; exit 1; }}"
+        )
+    db = DOCK_BUNDLE
+    for rel, expected in db["final_files"].items():
+        remote_stage_check.append(
+            f"got=$(md5 -q '{remote_stage}/{db['key']}/{rel}'); "
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Staged MD5 mismatch for Dock.app/{rel}'; exit 1; }}"
         )
     remote.run_sh("\n".join(["set -e", *remote_stage_check]) + "\n")
 

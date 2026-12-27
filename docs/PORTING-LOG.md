@@ -404,3 +404,99 @@ Keyboard, Mouse and Universal Access display the Puma 10.1 artwork.
 - Added a brief retry in `deploylib.Remote.run` for the Jaguar VM's
   occasional auth-only `Permission denied` SSH failure between rapid
   connections; commands are never retried on other errors.
+
+## Dock background matched with Puma's patterns via a Jaguar code cave
+
+Jaguar's Dock replaced Puma's translucent pinstriped background with a flat
+white fill (alpha ~0.4) plus two simple 1 px border overlays (white 0.5 and
+black 0.15).  Puma's Dock draws:
+
+- a base fill using Puma's 8×8 `middle.pdf` pattern at alpha 0.55;
+- narrow left/right pattern strips from `left.pdf`/`right.pdf` that shade
+  the first/last few pixels;
+- a grey edge overlay: RGB `0.91764` (`0x3f6aea74`), alpha `0.55`;
+- a white highlight overlay: RGB `0.975` (`0x3f79999a`), alpha `0.8`.
+
+All Puma pattern/overlay layers use Copy compositing and let WindowServer
+composite the Dock window, which is what creates the frosted pinstripe look.
+
+Attempting to run Puma's Dock.app directly on Jaguar was a dead end: it links
+against a private `HIServices.framework` missing from 10.2, and copying in
+Puma's framework made Dock crash with obsolete CGContext/CGS errors.  Jaguar's
+Dock was restored and the private framework removed.
+
+Instead, `tools/patch_dock.py` patches a pristine Jaguar `Dock.app` binary and
+resources:
+
+- Puma's three PDFs are actually embedded 8×8 RGB images.  They are rasterized
+  with macOS `sips` (verifying Puma MD5s `9163a5d...` left, `bdfd985...`
+  middle, `2f1a808...` right), converted to 8×8 RGBA PNGs with alpha 140
+  (`round(0.55 × 255)`), and written as `Contents/Resources/left.png`,
+  `middle.png`, `right.png`.
+- Pattern phases were aligned to the Jaguar Dock window: middle is shifted by
+  one row; left/right strips use Puma's edge pattern rows with +3 row phase
+  and map the shaded edge columns to the strip pixel columns (left cols 3/4
+  from left.pdf cols 0/1; right cols 5/6 from right.pdf cols 6/7).
+- A new `__PUMA` Mach-O segment is appended at VM address `0x40000`, file
+  offset `0x37000`, one page, max/init protection 7.  A new `LC_SEGMENT` load
+  command is placed in spare header padding (original ncmds 64, sizeofcmds
+  8408).  The page holds compiled Puma-style painter code and absolute resource
+  paths.
+- `tools/dock_cave.c` is compiled on Puma's GCC 2.95.2 with
+  `cc -O2 -fno-pic -c`; it has no external relocations and calls only fixed
+  Jaguar Dock entry points (`0x24510` `MakeImagePattern`, `0x2b368`
+  `CFURLCreateFromFileSystemRepresentation`, `0x2b624`
+  `CGDataProviderCreateWithURL`, `0x2b610`
+  `CGImageCreateWithPNGDataProvider`, `0x2cee8` `CGContextSetFillPattern`,
+  `0x2af08` `CGContextFillRect`, `0x2aef4` `CGContextFillRects`, etc.).
+  It caches the three CGPatterns at `0x40f00` and implements `fill_middle`,
+  `fill_overlay2`, and the Puma-geometry grey overlay (`draw_overlay1_geom`).
+  Compiled `.text` is 1416 bytes, SHA-256
+  `6930fb8a34fa36010aee97c73d9a4d4c9830490c9d5068d1debdbfe5543e6d96`,
+  embedded in `patch_dock.py` with verification.
+- Three Jaguar Dock call sites are redirected (original instruction words are
+  checked first):
+  - `0x6548` (`CGContextFillRect`, original `0x480249c1`) -> `fill_middle`;
+  - `0x68d0` (`CGContextFillRects` inner overlay, original `0x48024625`) ->
+    `nop` (`0x60000000`), since `fill_middle` now draws the grey overlay;
+  - `0x6b64` (`CGContextFillRects` outer highlight, original `0x48024391`) ->
+    `fill_overlay2`.
+- Compiler pitfall: float arithmetic emitted unresolved `saveFP`/`restFP`
+  calls.  Splitting float add/sub into noinline volatile-FPR helpers
+  (`fadd_bits`/`fsub_bits`) removed all undefined symbols; the object symtab
+  and `.text` are checked before embedding.
+- Final patched Dock binary MD5 `324c8723fa74a19b9671ec537ba83441`; PNG MD5s
+  left `7557821773042fb4025b68d3a195fef4`, middle
+  `62468db88b1b46702a7fd7b2e8a6167c`, right
+  `0360b94462cbb660e47b0b30c4011895`.
+
+Result after reboot: Jaguar's Dock stays running with Puma's pinstripes,
+edge shading and bright border, while retaining Jaguar's Dock functionality
+and Quartz Extreme.  Residual differences are about 1 px of Dock window
+geometry (Jaguar border at screen row 1125 vs Puma 1126, slightly different
+width/position) and further small pattern detail; left as polish.
+
+## Deploy/revert updates for Dock.app and theming guide
+
+- `scripts/deploylib.py`: added `DOCK_BUNDLE` with full original/final file
+  manifests (17 original files + 3 generated PNGs), pristine Dock fetch from
+  the guest tar backup (or live bundle on first run), staging/verification
+  for the Dock.app directory, and orig/final verification including absence
+  of the generated PNGs after revert.
+- `scripts/deploy.py`: validates `PUMA_DOCK_RESOURCES`, runs
+  `tools/patch_dock.py`, verifies the built Dock.app files, verifies/creates
+  `/var/backups/Dock.app.jaguar-orig.tar` (checking the pristine Dock MD5),
+  and atomically swaps the staged Dock.app directory into place.
+- `scripts/revert.py`: verifies the Dock tar backup contents against all
+  original MD5s, restores the pristine Dock.app via directory swap, and
+  verifies original files/MD5s after reboot.
+- End-to-end tests on Jaguar: `revert.py --no-reboot` -> original verified;
+  `deploy.py --no-reboot` -> final verified; full `deploy.py` with reboot ->
+  final verified and Dock running with Puma pinstripes; full `revert.py` with
+  reboot -> pristine original verified; full `deploy.py` with reboot -> final
+  state restored and verified.  `PUMA_DOCK_RESOURCES` added to untracked
+  `scripts/vm.local`.
+- Added `docs/THEMING-GUIDE.md`, a readable explanation of the whole approach
+  (resource transplants, text/font fixes, HIToolbox layout/track patches,
+  Clock class compatibility shim, preference icons, Dock Mach-O code cave,
+  atomic deploy/revert and remaining polish), linked from `README.md`.
