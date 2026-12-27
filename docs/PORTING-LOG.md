@@ -229,3 +229,51 @@ Remaining differences:
   Jaguar uses `Aqua Blue` assets; menu-bar bottom-edge colors differ).
 - Note: `CreateNewWindow` content rect `(120,70)-(1020,650)`; the window's
   titlebar frame is above it (screen y≈50..70 active, y≈670..690 inactive).
+
+## Vertical scrollbar thumb solved (HIToolbox track drawing patch)
+
+The remaining vertical scrollbar thumb difference was isolated with a
+standalone `DrawThemeTrack` probe that reproduced the same thumb bytes as
+TestUI.  Comparing Puma and Jaguar layout/drawing code showed:
+
+- Puma 10.1 `LayoutEngine` works in CoreGraphics bottom-up coordinates
+  (`FigureBoundaryPosCG` maps default top/bottom accordingly).
+- Jaguar 10.2 switched LayoutEngine to top-left coordinates and only flips
+  part rectangles locally in `DrawPartCG`.
+- `CalculateSubIDCG` still uses bottom-up expressions:
+  - flags `& 8`: Puma frame index is `(part.top - bounds.top) mod 16`
+    (Jaguar used `(bounds.bottom - part.bottom) mod 16`).  This explains the
+    off-by-one cap frames: Puma 14/5 vs Jaguar 13/6.
+  - flags `& 4`: Puma phase is `bounds.top - part.top` (Jaguar used
+    `part.bottom - bounds.bottom`).
+- `DrawPartCG` anchor-2 placement for active patterned fills (state-data
+  flags bit 2, e.g. the 16 px high thumb fill tile in a 26 px part rect)
+  needs Puma's `y = rect.y + (rect.h - imageH)` offset.  Inactive/static
+  anchor-2 users (state-data flags without bit 2) keep `y = rect.y`.
+
+Implemented as `tools/patch_hitoolbox_track.py` on top of the layout patch:
+- `0x92bb97d4`/`0x92bb9844`/`0x92bb9848`: substitute `part.y - bounds.y`
+  for the flags-8 negative-state frame expression.
+- `0x92bb9920`/`0x92bb9928`/`0x92bb992c`: drop the two height additions and
+  swap `fsubs` operands to substitute `bounds.y - part.y`.
+- `0x92ba58d8`: anchor-2 branch redirected to a 176-byte cave at
+  `0x92ba0f80` that calls `GetPixMapListWidth`/`GetPixMapListHeight`,
+  keeps `dest.x = rect.x + rect.w - imageW`, and computes
+  `dest.y = rect.y + max(0, rect.h - imageH)` only when state-data flags
+  have bit 2 set.
+- Layout-patched input MD5 `f2e445a982d505e3232dd401bfb5c7fe` -> final MD5
+  `a83cafd5a0893d22474527d0427452fa`, installed atomically on Jaguar.
+
+Verification:
+- Standalone active and inactive vertical track probes: **0 diff pixels**
+  vs Puma.
+- Fresh TestUI on Jaguar (`testui-jag-v7.ppm`) vs Puma (`testui-puma.ppm`):
+  - Inactive window: **0 diff**.
+  - Vertical scrollbar, vertical thumb, horizontal scrollbar, horizontal
+    thumb: **0 diff**.
+  - Push OK/Default-adjacent border, Cancel, Disabled, checkboxes, radios,
+    popup, edit/password/static text, slider, tabs, group box, disclosure,
+    separator: **0 diff**.
+  - Remaining active-area differences are only animated controls (pulsing
+    default button and determinate/indeterminate progress bars) plus the
+    already-known menu/title/tone items.
