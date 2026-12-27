@@ -517,3 +517,20 @@ width/position) and further small pattern detail; left as polish.
   messages; then ran `deploy.py --no-reboot` without `SSHPASS` in the
   environment using the persistent paths, successfully building and
   installing all artifacts.
+
+## Optional CoreGraphics font-rendering patch toggle
+
+- Added `deploy.py --no-font-rendering-patch` (and `--font-rendering-patch`
+  override, plus `FONT_RENDERING_PATCH=0/1` config/env setting) to skip only
+  `tools/patch_coregraphics_text.py` when Jaguar's native glyph rendering is
+  preferred.
+- When disabled, the staged CoreGraphics file is the pristine Jaguar binary
+  (`3f1cdac45fe22f5bbf323938aa1b81e4`) and all deploy/upload/install/post-reboot
+  MD5 checks use that expected MD5.  Puma's LucidaGrande font and the
+  HIServices text-shadow patch (`298661ae0dca5ce5a9afcf1d09566816`) remain
+  applied.
+- Tested default deploy (`CoreGraphics` patched MD5
+  `d1c018291f938dc5c6ac6eaca1a62f33`), no-font deploy with `--no-reboot`
+  (installed pristine CoreGraphics MD5 confirmed), and full no-font deploy
+  with reboot (`Verified installed MD5s`, shadow/font patches still present).
+- Documented the flag in README and added a small AI-assistance credit.

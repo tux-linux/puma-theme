@@ -41,8 +41,16 @@ and install them atomically on a Jaguar VM, or restore the pristine files:
 ```sh
 python3 scripts/deploy.py       # build, install, reboot, verify
 python3 scripts/deploy.py --no-reboot
+python3 scripts/deploy.py --no-font-rendering-patch
 python3 scripts/revert.py       # restore backups, reboot, verify
 ```
+
+`--no-font-rendering-patch` (or `FONT_RENDERING_PATCH=0`) keeps Jaguar's
+native CoreGraphics glyph rendering instead of applying the Puma
+unquantized-glyph patch.  It only skips the CoreGraphics font-rendering patch;
+Puma's font and the Puma text shadows from `HIServices` are still deployed.
+Use `--font-rendering-patch` to force the patch on if `FONT_RENDERING_PATCH=0`
+is set in the config/environment.
 
 Every script supports `--help` with its full usage, prerequisites, and
 examples:
@@ -89,3 +97,8 @@ atomic `mv`; bundles are staged next to their destination and swapped in.
 - `scripts/` — Carbon test UI, deploy/revert helpers
 - `docs/PORTING-LOG.md` — running engineering log
 - `docs/THEMING-GUIDE.md` — readable guide to the theming/patching approach
+
+---
+
+*AI assistance: development, binary patching, and documentation were done
+collaboratively with DeepSeek V4.1 Flash (OpenCode).*

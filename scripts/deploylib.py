@@ -16,6 +16,8 @@ Recognized settings:
   PUMA_CLOCK_BUNDLE local path to Puma 10.1 Clock.menu bundle
   PUMA_PREF_PANES   local root of Puma 10.1 PreferencePanes resources
   PUMA_DOCK_RESOURCES local Puma 10.1 Dock.app Resources directory
+  FONT_RENDERING_PATCH  set to 0/false to keep Jaguar's native CoreGraphics
+                    glyph quantization instead of patching it to Puma's path
   BUILD_DIR         local artifact directory (default: build/deploy)
   BACKUP_DIR        guest backup directory (default: /var/backups)
   WAIT_SSH_TIMEOUT  seconds to wait for the guest to come back (default 180)
@@ -250,18 +252,33 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
         "PUMA_CLOCK_BUNDLE",
         "PUMA_PREF_PANES",
         "PUMA_DOCK_RESOURCES",
+        "FONT_RENDERING_PATCH",
         "BUILD_DIR",
         "BACKUP_DIR",
         "WAIT_SSH_TIMEOUT",
     ):
         if key in os.environ:
             cfg[key] = os.environ[key]
+    cfg.setdefault("FONT_RENDERING_PATCH", "1")
     cfg.setdefault("BUILD_DIR", str(ROOT / "build" / "deploy"))
     cfg.setdefault("BACKUP_DIR", "/var/backups")
     cfg.setdefault("WAIT_SSH_TIMEOUT", "180")
     cfg.setdefault("JAGUAR_SSH_OPTS", "")
     cfg.setdefault("JAGUAR_SUDO_PASS", "")
     return cfg
+
+
+def font_rendering_patch_enabled(cfg: dict[str, str]) -> bool:
+    value = str(cfg.get("FONT_RENDERING_PATCH", "1")).strip().lower()
+    return value not in ("0", "false", "no", "off", "disabled")
+
+
+def target_final_md5(t: dict[str, str], cfg: dict[str, str] | None = None) -> str:
+    """Expected installed MD5 for a target in the current deploy mode."""
+    if t.get("key") == "CoreGraphics" and cfg is not None:
+        if not font_rendering_patch_enabled(cfg):
+            return t["orig_md5"]
+    return t["final_md5"]
 
 
 def validate_remote_config(cfg: dict[str, str]) -> None:
@@ -529,13 +546,20 @@ class Remote:
                     f"{expected}.  Is the guest already patched without a backup?"
                 )
 
-    def verify_installed(self, which: str) -> None:
-        field = "orig_md5" if which == "orig" else "final_md5"
+    def verify_installed(
+        self, which: str, cfg: dict[str, str] | None = None
+    ) -> None:
         lines = ["set -e"]
         for t in TARGETS:
+            if which == "orig":
+                expected = t["orig_md5"]
+            elif cfg is not None:
+                expected = target_final_md5(t, cfg)
+            else:
+                expected = t["final_md5"]
             lines.append(
                 f"got=$(md5 -q '{t['path']}'); "
-                f"[ \"$got\" = '{t[field]}' ] || "
+                f"[ \"$got\" = '{expected}' ] || "
                 f"{{ echo 'MD5 mismatch for {t['name']}: ' \"$got\"; exit 1; }}"
             )
         cb = CLOCK_BUNDLE
@@ -573,7 +597,9 @@ class Remote:
             raise SystemExit("Remote verification did not report OK")
 
 
-def upload_stage(remote: Remote, stage_dir: Path) -> None:
+def upload_stage(
+    remote: Remote, stage_dir: Path, cfg: dict[str, str] | None = None
+) -> None:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         for t in TARGETS:
@@ -639,9 +665,10 @@ def upload_stage(remote: Remote, stage_dir: Path) -> None:
     remote.check(f"tar -C {remote_stage} -xf -", data=buf.getvalue())
     remote_stage_check = []
     for t in TARGETS:
+        expected = target_final_md5(t, cfg) if cfg is not None else t["final_md5"]
         remote_stage_check.append(
             f"got=$(md5 -q '{remote_stage}/{t['key']}'); "
-            f"[ \"$got\" = '{t['final_md5']}' ] || "
+            f"[ \"$got\" = '{expected}' ] || "
             f"{{ echo 'Staged MD5 mismatch for {t['name']}'; exit 1; }}"
         )
     cb = CLOCK_BUNDLE

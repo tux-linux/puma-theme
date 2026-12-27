@@ -37,9 +37,11 @@ from deploylib import (  # noqa: E402
     PUMA_FONT_MD5,
     TARGETS,
     Remote,
+    font_rendering_patch_enabled,
     load_config,
     md5_file,
     print_version_banner,
+    target_final_md5,
     upload_stage,
     validate_deploy_assets,
     validate_remote_config,
@@ -82,11 +84,15 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
     tools = ROOT / "tools"
 
     # CoreGraphics
-    run_tool([
-        py, str(tools / "patch_coregraphics_text.py"),
-        "--input", str(orig_dir / "CoreGraphics"),
-        "--output", str(stage_dir / "CoreGraphics"),
-    ])
+    if font_rendering_patch_enabled(cfg):
+        run_tool([
+            py, str(tools / "patch_coregraphics_text.py"),
+            "--input", str(orig_dir / "CoreGraphics"),
+            "--output", str(stage_dir / "CoreGraphics"),
+        ])
+    else:
+        print("Skipping CoreGraphics font-rendering patch (keeping Jaguar glyph rendering)")
+        shutil.copyfile(orig_dir / "CoreGraphics", stage_dir / "CoreGraphics")
     # HIServices
     run_tool([
         py, str(tools / "patch_text_shadows.py"),
@@ -154,9 +160,10 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
     for t in TARGETS:
         path = stage_dir / t["key"]
         got = md5_file(path)
-        if got != t["final_md5"]:
+        expected = target_final_md5(t, cfg)
+        if got != expected:
             raise SystemExit(
-                f"Built {t['name']} has MD5 {got}, expected {t['final_md5']}"
+                f"Built {t['name']} has MD5 {got}, expected {expected}"
             )
 
 
@@ -171,12 +178,13 @@ def make_install_script(cfg: dict[str, str]) -> str:
         # Verify staged artifacts and backup/current state before changes.
     ]
     for t in TARGETS:
+        expected_final = target_final_md5(t, cfg)
         lines += [
             f"T='{t['path']}'",
             f"B=\"$BACKUP_DIR/{t['backup']}\"",
             f"S='{remote_stage}/{t['key']}'",
             f"got=$(md5 -q \"$S\")",
-            f"[ \"$got\" = '{t['final_md5']}' ] || "
+            f"[ \"$got\" = '{expected_final}' ] || "
             f"{{ echo 'Staged MD5 mismatch: {t['name']}'; exit 1; }}",
             f"if [ -f \"$B\" ]; then got=$(md5 -q \"$B\"); "
             f"[ \"$got\" = '{t['orig_md5']}' ] || "
@@ -319,6 +327,7 @@ def main() -> int:
             "Examples:\n"
             "  python3 scripts/deploy.py\n"
             "  python3 scripts/deploy.py --no-reboot\n"
+            "  python3 scripts/deploy.py --no-font-rendering-patch\n"
             "  python3 scripts/deploy.py --config scripts/vm.local\n"
             "\n"
             "Configuration is read from scripts/vm.local and/or environment\n"
@@ -336,10 +345,26 @@ def main() -> int:
         action="store_true",
         help="install files without rebooting or verifying post-reboot state",
     )
+    font_group = ap.add_mutually_exclusive_group()
+    font_group.add_argument(
+        "--font-rendering-patch",
+        dest="font_rendering_patch",
+        action="store_true",
+        default=None,
+        help="apply the Puma CoreGraphics glyph-rendering patch (default)",
+    )
+    font_group.add_argument(
+        "--no-font-rendering-patch",
+        dest="font_rendering_patch",
+        action="store_false",
+        help="keep Jaguar's native CoreGraphics glyph rendering instead of patching it",
+    )
     args = ap.parse_args()
 
     print_version_banner("deploy")
     cfg = load_config(args.config)
+    if args.font_rendering_patch is not None:
+        cfg["FONT_RENDERING_PATCH"] = "1" if args.font_rendering_patch else "0"
     validate_remote_config(cfg)
     validate_deploy_assets(cfg)
     build_dir = Path(cfg["BUILD_DIR"])
@@ -357,12 +382,12 @@ def main() -> int:
     build_artifacts(cfg, orig_dir, stage_dir)
     print("Built artifacts:")
     for t in TARGETS:
-        print(f"  {t['name']}: {t['final_md5']}")
+        print(f"  {t['name']}: {target_final_md5(t, cfg)}")
     print(f"  Clock.menu/Contents/MacOS/Clock: {CLOCK_BUNDLE['final_files']['Contents/MacOS/Clock']}")
     print(f"  Dock.app/Contents/MacOS/Dock: {DOCK_BUNDLE['final_files']['Contents/MacOS/Dock']}")
 
     print("Uploading staged artifacts...")
-    upload_stage(remote, stage_dir)
+    upload_stage(remote, stage_dir, cfg)
 
     print("Installing atomically on Jaguar...")
     out = remote.sudo_sh(make_install_script(cfg), timeout=120)
@@ -376,7 +401,7 @@ def main() -> int:
         import time
 
         time.sleep(sleep_after)
-        remote.verify_installed("final")
+        remote.verify_installed("final", cfg)
         print("Verified installed MD5s.")
     else:
         print("Skipping reboot; binaries/resources activate on restart.")
