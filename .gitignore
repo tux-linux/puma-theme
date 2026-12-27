@@ -1,0 +1,12 @@
+# Extracted Apple system resources / VM artifacts (not redistributable)
+build/
+*.rsrc
+*.bak
+*.orig
+tmp/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# Local VM connection details
+*.local
