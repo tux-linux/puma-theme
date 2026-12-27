@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Match Puma's slider/scrollbar geometry in Jaguar's HIToolbox.
+r"""Match Puma's slider/scrollbar geometry in Jaguar's HIToolbox.
 
 Two small layout differences were identified between Puma 10.1 and Jaguar
 10.2:
@@ -98,9 +98,25 @@ def patch(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True)
-    ap.add_argument("--output", required=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "The output is ready to feed to tools/patch_hitoolbox_track.py.\n"
+        ),
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="PATH",
+        help="pristine Jaguar 10.2 HIToolbox binary (MD5 41507d933ed53beca1bf28f9e58eb3f8)",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="PATH",
+        help="output path for the layout-patched HIToolbox binary",
+    )
     args = ap.parse_args()
 
     data = open(args.input, "rb").read()

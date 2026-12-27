@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Match Puma's vertical/horizontal scrollbar thumb draw phases in Jaguar.
+r"""Match Puma's vertical/horizontal scrollbar thumb draw phases in Jaguar.
 
 Puma's 10.1 LayoutEngine works in CoreGraphics bottom-up coordinates, while
 Jaguar's 10.2 LayoutEngine switched to top-left coordinates and only flips
@@ -280,9 +280,29 @@ def patch(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True)
-    ap.add_argument("--output", required=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example:\n"
+            "  python3 tools/patch_hitoolbox_layout.py \\\n"
+            "      --input HIToolbox-jaguar --output HIToolbox-layout\n"
+            "  python3 tools/patch_hitoolbox_track.py \\\n"
+            "      --input HIToolbox-layout --output HIToolbox-patched\n"
+        ),
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="PATH",
+        help="HIToolbox input already patched by patch_hitoolbox_layout.py (MD5 f2e445a982d505e3232dd401bfb5c7fe)",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="PATH",
+        help="output path for the fully patched HIToolbox binary",
+    )
     args = ap.parse_args()
 
     data = open(args.input, "rb").read()

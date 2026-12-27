@@ -140,9 +140,30 @@ def make_revert_script(cfg: dict[str, str]) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--config", default=None, help="path to vm.local config")
-    ap.add_argument("--no-reboot", action="store_true")
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  python3 scripts/revert.py\n"
+            "  python3 scripts/revert.py --no-reboot\n"
+            "  python3 scripts/revert.py --config scripts/vm.local\n"
+            "\n"
+            "Configuration is read from scripts/vm.local and/or environment\n"
+            "variables; see scripts/deploylib.py for all recognized keys.\n"
+        ),
+    )
+    ap.add_argument(
+        "--config",
+        default=None,
+        metavar="PATH",
+        help="path to vm.local configuration (default: scripts/vm.local)",
+    )
+    ap.add_argument(
+        "--no-reboot",
+        action="store_true",
+        help="restore files without rebooting or verifying post-reboot state",
+    )
     args = ap.parse_args()
 
     print_version_banner("revert")

@@ -1,4 +1,4 @@
-"""32-bit `pxm#` decoder/encoder, plus the Tiger<-Puma remaps.
+r"""32-bit `pxm#` decoder/encoder, plus the Tiger<-Puma remaps.
 
 The pixel-format and state-remap logic is adapted from Caipe97's Aquafinder
 (MIT): tools/pxm.py, tools/theme.py.  Aquafinder does the same job for

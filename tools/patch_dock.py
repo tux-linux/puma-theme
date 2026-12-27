@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare Puma's 10.1 Dock background for Jaguar's Dock.app.
+r"""Prepare Puma's 10.1 Dock background for Jaguar's Dock.app.
 
 Jaguar's Dock replaced Puma's translucent pinstriped Dock background with a
 flat fill.  Puma's Dock used three 8x8 PDF textures (left.pdf/middle.pdf/
@@ -23,6 +23,12 @@ the same layers.  This tool:
 The resulting rendering uses Puma's actual texture pixels and the same
 compositing constants as Puma's Dock, while keeping Jaguar's Dock executable
 and features.
+
+Usage:
+  python3 tools/patch_dock.py \
+      --input JAGUAR_DOCK_APP \
+      --puma-resources PUMA_DOCK_APP/Contents/Resources \
+      --output build/stage/Dock
 """
 
 from __future__ import annotations
@@ -317,10 +323,28 @@ def patch_binary(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--input", required=True, help="pristine Jaguar Dock.app bundle")
-    ap.add_argument("--puma-resources", required=True, help="Puma Dock.app Resources directory")
-    ap.add_argument("--output", required=True, help="output Dock.app bundle directory")
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="APP",
+        help="pristine Jaguar 10.2 Dock.app bundle directory",
+    )
+    ap.add_argument(
+        "--puma-resources",
+        required=True,
+        metavar="DIR",
+        help="Puma 10.1 Dock.app Contents/Resources directory (left/middle/right.pdf)",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="APP",
+        help="output path for the patched Dock.app bundle directory",
+    )
     args = ap.parse_args()
 
     src_bundle = Path(args.input)

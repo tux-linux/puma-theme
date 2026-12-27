@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restore Puma's text-shadow style table in Jaguar 10.2 HIServices.
+r"""Restore Puma's text-shadow style table in Jaguar 10.2 HIServices.
 
 Jaguar's HIServices has the same CoreAppearance font-style table that the
 earlier Tiger work patched, but with a compact 16-byte record layout:
@@ -97,9 +97,22 @@ def patch(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True)
-    ap.add_argument("--output", required=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="PATH",
+        help="pristine Jaguar 10.2 HIServices binary (MD5 4ff351686ba5370626a32d45c54e1b31)",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="PATH",
+        help="output path for the shadow-patched HIServices binary",
+    )
     args = ap.parse_args()
 
     with open(args.input, "rb") as fh:

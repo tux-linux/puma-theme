@@ -1,4 +1,4 @@
-"""Classic Mac flat resource-fork reader/writer.
+r"""Classic Mac flat resource-fork reader/writer.
 
 Only flat resource files are supported (resource header at offset 0), which is
 what HIToolbox's Extras.rsrc, Finder.rsrc and ShapeShifter guiKit payloads use.

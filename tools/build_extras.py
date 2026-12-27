@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a Jaguar (10.2) Extras.rsrc with Puma (10.1) artwork.
+r"""Build a Jaguar (10.2) Extras.rsrc with Puma (10.1) artwork.
 
 The first pass transplants every Puma pxm# resource whose canvas geometry
 matches Jaguar's slot.  Slots that share a canvas but have more states in
@@ -90,11 +90,37 @@ def build(puma_path: str, jaguar_path: str, out_path: str):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--puma", required=True)
-    ap.add_argument("--jaguar", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--report")
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Checks that every non-pxm# resource in the Jaguar input is left\n"
+            "byte-identical and verifies known Puma/Jaguar resource overlaps.\n"
+        ),
+    )
+    ap.add_argument(
+        "--puma",
+        required=True,
+        metavar="PATH",
+        help="pristine Puma 10.1 Extras.rsrc (artwork source)",
+    )
+    ap.add_argument(
+        "--jaguar",
+        required=True,
+        metavar="PATH",
+        help="pristine Jaguar 10.2 Extras.rsrc (base resource file)",
+    )
+    ap.add_argument(
+        "--out",
+        required=True,
+        metavar="PATH",
+        help="output path for the merged Jaguar-compatible Extras.rsrc",
+    )
+    ap.add_argument(
+        "--report",
+        metavar="PATH",
+        help="optional path to write the merge report",
+    )
     args = ap.parse_args()
     text = build(args.puma, args.jaguar, args.out)
     if args.report:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare Puma's 10.1 Clock.menu bundle for use on Jaguar.
+r"""Prepare Puma's 10.1 Clock.menu bundle for use on Jaguar.
 
 Puma's Clock.menu contains its own MBCView and AppleClockExtra classes.  Jaguar's
 SystemUIServer and SystemUIPlugin already define classes with those names, and
@@ -10,6 +10,13 @@ for the principal class so SystemUIServer loads the Puma implementation.
 
 The actual rendering code, resources and shadow style come from Puma's Clock
 binary/resources unchanged apart from these class-name compatibility edits.
+
+Usage:
+  python3 tools/patch_clock_bundle.py --input PUMA/Clock.menu \
+      --output build/stage/ClockMenu
+
+The output path is the staged bundle root (contents of Clock.menu), ready for
+scripts/deploy.py to install as /System/Library/CoreServices/Menu Extras/Clock.menu.
 """
 
 from __future__ import annotations
@@ -92,9 +99,22 @@ def patch_info_plist(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--input", required=True, help="Puma Clock.menu bundle directory")
-    ap.add_argument("--output", required=True, help="output bundle directory")
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="PATH",
+        help="Puma 10.1 Clock.menu bundle directory",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="PATH",
+        help="output staged bundle directory (copied contents of Clock.menu)",
+    )
     args = ap.parse_args()
 
     src = Path(args.input)

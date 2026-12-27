@@ -44,6 +44,20 @@ SSHPASS=... python3 scripts/deploy.py --no-reboot
 SSHPASS=... python3 scripts/revert.py       # restore backups, reboot, verify
 ```
 
+Every script supports `--help` with its full usage, prerequisites, and
+examples:
+
+```sh
+python3 scripts/deploy.py --help
+python3 scripts/revert.py --help
+python3 tools/build_extras.py --help
+python3 tools/patch_dock.py --help
+```
+
+The individual tools in `tools/` are deterministic offline builders used by
+`deploy.py`; each explains its expected pristine input MD5s and output path
+when run with `--help`.
+
 Connection settings and local paths live in an **untracked**
 `scripts/vm.local` file (or environment variables); no VM credentials or
 addresses are committed.  See `scripts/deploylib.py` for the recognized

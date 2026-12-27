@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make Jaguar's CoreGraphics use unquantized 8-bit glyph bitmaps.
+r"""Make Jaguar's CoreGraphics use unquantized 8-bit glyph bitmaps.
 
 Jaguar's libCGATS asks CGFontShouldQuantize() which glyph bitmap path to use
 (plain vs. quantized).  The quantized path renders glyphs at a coarser
@@ -42,9 +42,22 @@ def patch(data: bytes) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True)
-    ap.add_argument("--output", required=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--input",
+        required=True,
+        metavar="PATH",
+        help="pristine Jaguar 10.2 CoreGraphics binary (MD5 3f1cdac45fe22f5bbf323938aa1b81e4)",
+    )
+    ap.add_argument(
+        "--output",
+        required=True,
+        metavar="PATH",
+        help="output path for the patched CoreGraphics binary",
+    )
     args = ap.parse_args()
     data = open(args.input, "rb").read()
     patched = patch(data)
