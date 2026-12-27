@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Restore pristine Jaguar system files from the deploy backups.
+
+Run on the host; uses the same untracked scripts/vm.local / environment
+configuration as scripts/deploy.py.  Restores:
+  HIToolbox, Extras.rsrc, HIServices, CoreGraphics, LucidaGrande.dfont
+and the original font cache names, then reboots and verifies MD5s.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+
+from deploylib import (  # noqa: E402
+    TARGETS,
+    Remote,
+    load_config,
+    print_version_banner,
+)
+
+
+def make_revert_script(cfg: dict[str, str]) -> str:
+    backup_dir = cfg.get("BACKUP_DIR", "/var/backups")
+    lines = [
+        "set -e",
+        f"BACKUP_DIR='{backup_dir}'",
+    ]
+    # Verify all backups first.
+    for t in TARGETS:
+        lines += [
+            f"B=\"$BACKUP_DIR/{t['backup']}\"",
+            "[ -f \"$B\" ] || { echo 'Missing backup: '" + t["backup"] + "; exit 1; }",
+            f"got=$(md5 -q \"$B\")",
+            f"[ \"$got\" = '{t['orig_md5']}' ] || "
+            f"{{ echo 'Backup MD5 mismatch: {t['name']}'; exit 1; }}",
+        ]
+    # Atomically restore targets.
+    for t in TARGETS:
+        lines += [
+            f"T='{t['path']}'",
+            f"B=\"$BACKUP_DIR/{t['backup']}\"",
+            "D=$(dirname \"$T\"); N=$(basename \"$T\")",
+            "TMP=\"$D/.$N.puma-revert.$$\"",
+            "cp -p \"$B\" \"$TMP\"",
+            "chown root:wheel \"$TMP\"",
+            f"chmod {t['mode']} \"$TMP\"",
+            "mv \"$TMP\" \"$T\"",
+        ]
+    # Restore original font caches.
+    for cache in (
+        "/System/Library/Fonts/.coveredCharCache",
+        "/System/Library/Fonts/.default.fcache",
+        "/Library/Fonts/.default.fcache",
+    ):
+        lines += [
+            f"C='{cache}'",
+            "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
+        ]
+    lines += [
+        "sync",
+        "echo REVERT_OK",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--config", default=None, help="path to vm.local config")
+    ap.add_argument("--no-reboot", action="store_true")
+    args = ap.parse_args()
+
+    print_version_banner("revert")
+    cfg = load_config(args.config)
+    remote = Remote(cfg, args.config)
+
+    print("Restoring pristine Jaguar files from backups...")
+    out = remote.sudo_sh(make_revert_script(cfg), timeout=120)
+    sys.stdout.write(out.decode("utf-8", "replace"))
+    if b"REVERT_OK" not in out:
+        raise SystemExit("Remote revert did not report success")
+
+    if not args.no_reboot:
+        remote.reboot_and_wait()
+        import time
+
+        time.sleep(5)
+        remote.verify_installed("orig")
+        print("Verified restored original MD5s.")
+    else:
+        print("Skipping reboot; restored files activate on restart.")
+
+    print("Revert complete.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -277,3 +277,36 @@ Verification:
   - Remaining active-area differences are only animated controls (pulsing
     default button and determinate/indeterminate progress bars) plus the
     already-known menu/title/tone items.
+
+## Reproducible deploy and revert scripts
+
+Added host-side scripts:
+
+- `scripts/deploy.py`:
+  - Fetches pristine Jaguar originals from `/var/backups/*.jaguar-orig`
+    (or verifies current files match known pristine MD5s on first deploy).
+  - Rebuilds all artifacts from those originals with the repository tools:
+    `Extras.rsrc` merge, `HIServices` shadow patch, `CoreGraphics`
+    `CGFontShouldQuantize` patch, `HIToolbox` layout + track patches, and
+    Puma `LucidaGrande.dfont`.
+  - Verifies every artifact MD5 before uploading.
+  - Uploads staged files in one tar stream, verifies MD5s on the guest,
+    validates/creates backups, and atomically installs each file
+    (same-directory temp + `mv`, root:wheel, mode 755 binaries/644 data).
+  - Renames font caches (`.coveredCharCache`, `.default.fcache`) to
+    `.jagorig` if present, reboots by default, waits for SSH, and verifies
+    installed MD5s.  `--no-reboot` is supported.
+- `scripts/revert.py`:
+  - Verifies all `/var/backups/*.jaguar-orig` MD5s first.
+  - Atomically restores the five pristine Jaguar files, restores original
+    font cache names from `.jagorig`, reboots by default, and verifies
+    original MD5s.
+- `scripts/deploylib.py`: shared target table, SSH/sudo helpers, config
+  loader.  Local connection info/config is untracked (`scripts/vm.local`,
+  ignored by `*.local`).
+
+End-to-end verification performed on Jaguar:
+- `deploy.py` from pristine state -> final MD5s verified after reboot.
+- `revert.py` -> pristine MD5s verified after reboot.
+- `deploy.py` again -> final MD5s verified after reboot.
+- `deploy.py --no-reboot` also tested.
