@@ -39,9 +39,9 @@ Host-side scripts build patched artifacts from pristine Jaguar originals
 and install them atomically on a Jaguar VM, or restore the pristine files:
 
 ```sh
-SSHPASS=... python3 scripts/deploy.py       # build, install, reboot, verify
-SSHPASS=... python3 scripts/deploy.py --no-reboot
-SSHPASS=... python3 scripts/revert.py       # restore backups, reboot, verify
+python3 scripts/deploy.py       # build, install, reboot, verify
+python3 scripts/deploy.py --no-reboot
+python3 scripts/revert.py       # restore backups, reboot, verify
 ```
 
 Every script supports `--help` with its full usage, prerequisites, and
@@ -59,13 +59,22 @@ The individual tools in `tools/` are deterministic offline builders used by
 when run with `--help`.
 
 Connection settings and local paths live in an **untracked**
-`scripts/vm.local` file (or environment variables); no VM credentials or
-addresses are committed.  See `scripts/deploylib.py` for the recognized
-settings (`JAGUAR_SSH` or `JAGUAR_TARGET`/`JAGUAR_SSH_OPTS`,
-`JAGUAR_SUDO_PASS`, `PUMA_EXTRAS`, `PUMA_FONT`, `PUMA_CLOCK_BUNDLE`,
-`PUMA_PREF_PANES`, `PUMA_DOCK_RESOURCES`).  If `JAGUAR_SSH` is not
-set, the scripts call `ssh` directly; for password auth one can point
-`JAGUAR_SSH` at a local helper such as `sshpass -e ssh ... user@host`.
+`scripts/vm.local` file (or environment variables); no VM credentials,
+addresses, helper scripts, or extracted Apple resources are committed.  See
+`scripts/deploylib.py` for the recognized settings (`JAGUAR_SSH` or
+`JAGUAR_TARGET`/`JAGUAR_SSH_OPTS`, `JAGUAR_SUDO_PASS`, `PUMA_EXTRAS`,
+`PUMA_FONT`, `PUMA_CLOCK_BUNDLE`, `PUMA_PREF_PANES`,
+`PUMA_DOCK_RESOURCES`).  If `JAGUAR_SSH` is not set, the scripts call `ssh`
+directly; for password auth one can point `JAGUAR_SSH` at a local helper such
+as `sshpass -e ssh ... user@host`.  When `JAGUAR_SUDO_PASS` is configured,
+the scripts also supply it as `SSHPASS` for `sshpass -e` helpers.
+
+Keep local helper scripts and Puma asset copies in ignored paths (for example
+`scripts/*.local` and `work/puma/`) so host `/tmp` cleanup or a host reboot
+does not remove them.  `deploy.py` and `revert.py` validate all required
+connection and Puma-asset settings up front and exit with a clear message
+before running any patch tools or contacting the guest if something is
+missing.
 
 Original Jaguar files are backed up on the guest under `/var/backups/`
 (`*.jaguar-orig`; the Clock.menu and Dock.app bundles are backed up as

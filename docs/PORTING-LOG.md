@@ -500,3 +500,20 @@ width/position) and further small pattern detail; left as polish.
   (resource transplants, text/font fixes, HIToolbox layout/track patches,
   Clock class compatibility shim, preference icons, Dock Mach-O code cave,
   atomic deploy/revert and remaining polish), linked from `README.md`.
+
+## Persistent local config and preflight validation
+
+- Local SSH helper moved from `/tmp` into ignored `scripts/jaguar-ssh.local`
+  and Puma asset copies into ignored `work/puma/` (Extras.rsrc,
+  LucidaGrande.dfont, Clock.menu, PreferencePanes, DockResources), so host
+  `/tmp` cleanup or reboot does not break `deploy.py`/`revert.py`.
+- `scripts/vm.local` now points at those persistent ignored paths; none of
+  these local files are tracked or committed.
+- `scripts/deploylib.py` validates required connection settings
+  (`JAGUAR_SSH`/`JAGUAR_TARGET`, `JAGUAR_SUDO_PASS`) and deploy asset paths
+  before any remote command or patch tool runs, and supplies
+  `SSHPASS` from `JAGUAR_SUDO_PASS` for `sshpass -e` helpers.
+- Verified missing-config and missing-asset runs fail immediately with clear
+  messages; then ran `deploy.py --no-reboot` without `SSHPASS` in the
+  environment using the persistent paths, successfully building and
+  installing all artifacts.

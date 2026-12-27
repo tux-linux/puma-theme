@@ -41,6 +41,8 @@ from deploylib import (  # noqa: E402
     md5_file,
     print_version_banner,
     upload_stage,
+    validate_deploy_assets,
+    validate_remote_config,
 )
 
 
@@ -338,6 +340,8 @@ def main() -> int:
 
     print_version_banner("deploy")
     cfg = load_config(args.config)
+    validate_remote_config(cfg)
+    validate_deploy_assets(cfg)
     build_dir = Path(cfg["BUILD_DIR"])
     orig_dir = build_dir / "original"
     stage_dir = build_dir / "stage"

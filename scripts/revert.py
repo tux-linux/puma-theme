@@ -26,6 +26,7 @@ from deploylib import (  # noqa: E402
     Remote,
     load_config,
     print_version_banner,
+    validate_remote_config,
 )
 
 
@@ -168,6 +169,7 @@ def main() -> int:
 
     print_version_banner("revert")
     cfg = load_config(args.config)
+    validate_remote_config(cfg)
     remote = Remote(cfg, args.config)
 
     print("Restoring pristine Jaguar files from backups...")

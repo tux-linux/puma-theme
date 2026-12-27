@@ -264,6 +264,56 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     return cfg
 
 
+def validate_remote_config(cfg: dict[str, str]) -> None:
+    """Fail before touching the guest if required connection settings are absent."""
+    missing: list[str] = []
+    if not cfg.get("JAGUAR_SSH") and not cfg.get("JAGUAR_TARGET"):
+        missing.append("JAGUAR_SSH or JAGUAR_TARGET")
+    if not cfg.get("JAGUAR_SUDO_PASS"):
+        missing.append("JAGUAR_SUDO_PASS")
+    if missing:
+        raise SystemExit(
+            "Missing required remote configuration: "
+            + ", ".join(missing)
+            + ".\nSet these in scripts/vm.local or via environment variables; "
+            "see scripts/deploylib.py for recognized keys."
+        )
+
+
+def validate_deploy_assets(cfg: dict[str, str]) -> None:
+    """Fail before contacting the guest if required Puma asset paths are absent."""
+    missing: list[str] = []
+    for key in (
+        "PUMA_EXTRAS",
+        "PUMA_FONT",
+        "PUMA_CLOCK_BUNDLE",
+        "PUMA_PREF_PANES",
+        "PUMA_DOCK_RESOURCES",
+    ):
+        if not cfg.get(key):
+            missing.append(key)
+    if missing:
+        raise SystemExit(
+            "Missing required Puma asset configuration: "
+            + ", ".join(missing)
+            + ".\nSet these in scripts/vm.local or via environment variables; "
+            "see scripts/deploylib.py for recognized keys."
+        )
+    path_checks = (
+        ("PUMA_EXTRAS", "file"),
+        ("PUMA_FONT", "file"),
+        ("PUMA_CLOCK_BUNDLE", "dir"),
+        ("PUMA_PREF_PANES", "dir"),
+        ("PUMA_DOCK_RESOURCES", "dir"),
+    )
+    for key, kind in path_checks:
+        p = Path(cfg[key])
+        if kind == "file" and not p.is_file():
+            raise SystemExit(f"{key} does not point to a file: {p}")
+        if kind == "dir" and not p.is_dir():
+            raise SystemExit(f"{key} does not point to a directory: {p}")
+
+
 class Remote:
     def __init__(self, cfg: dict[str, str], config_path: str | None = None):
         self.cfg = cfg
@@ -278,7 +328,20 @@ class Remote:
                     "in scripts/vm.local or the environment."
                 )
             self.ssh_prefix = ["ssh", *shlex.split(cfg.get("JAGUAR_SSH_OPTS", "")), target]
+        first = self.ssh_prefix[0] if self.ssh_prefix else ""
+        if "/" in first:
+            helper = Path(first).expanduser()
+            if not helper.is_file():
+                raise SystemExit(f"Configured SSH command does not exist: {helper}")
+            if not os.access(helper, os.X_OK):
+                raise SystemExit(f"Configured SSH command is not executable: {helper}")
         self.sudo_pass = cfg.get("JAGUAR_SUDO_PASS", "")
+        # Helpers using `sshpass -e` read SSHPASS from the environment.  Avoid
+        # requiring callers to export it separately when JAGUAR_SUDO_PASS is
+        # already configured locally.
+        self.env = os.environ.copy()
+        if not self.env.get("SSHPASS") and self.sudo_pass:
+            self.env["SSHPASS"] = self.sudo_pass
 
     def run(
         self,
@@ -297,6 +360,7 @@ class Remote:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 timeout=timeout,
+                env=self.env,
             )
             if (
                 proc.returncode == 255
