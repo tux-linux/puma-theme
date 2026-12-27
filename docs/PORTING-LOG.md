@@ -310,3 +310,97 @@ End-to-end verification performed on Jaguar:
 - `revert.py` -> pristine MD5s verified after reboot.
 - `deploy.py` again -> final MD5s verified after reboot.
 - `deploy.py --no-reboot` also tested.
+
+## Menu-bar clock shadow restored with Puma's Clock.menu
+
+Puma's menu-bar date has a soft shadow; Jaguar's did not.  Investigation:
+
+- Puma's `/System/Library/CoreServices/Menu Extras/Clock.menu` contains its
+  own `Clock` executable (MD5 `2ac428a24cce2692e297711210456467`) with
+  `MBCView`/`AppleClockExtra` classes and the shadow style string
+  `{ Style = Shadow; Height = 2; Radius = 2; Azimuth = 90; Ka = 0.6; }`.
+  `MBCView -drawRect:` wraps the digital text drawing in
+  `CGSReadObjectFromCString(style)` + `CGSUniqueCString("Style")` +
+  `CGSSetGStateAttribute(graphicsPort, key, style)`, then draws via
+  `NSAttributedString`/`NSCell`.  Its display format is generated from
+  `NSTimeFormatString` plus `com.apple.MenuBarClock` preferences (`ShowDay`,
+  `AppendAMPM`, `DisplaySeconds`), yielding `%a %1I:%M%p` here.
+- Jaguar's `Clock.menu` has no executable.  SystemUIServer itself carries
+  its own `MBCView`/`AppleClockExtra` classes, and its
+  `_canLoadClass:` only accepts a hardcoded whitelist of menu-extra class
+  names.  Its `MBCView` uses localized `MBC_CLOCK_FORMAT_STRING` resources
+  from the bundle and has no text-shadow setup.
+- A naive swap with Puma's bundle either used Jaguar's already-loaded
+  classes or (with a renamed class not on the whitelist) was silently
+  skipped.  Loading Puma's bundle with Info.plist `NSPrincipalClass =
+  AppleClockExtra` against Puma's resources lacking the Jaguar localization
+  keys produced the diagnostic text `Sun Sunday 9:47 AM`, confirming
+  Jaguar's built-in `MBCView` was active.
+
+Fix (`tools/patch_clock_bundle.py`):
+
+- Rename Puma's conflicting classes in its executable to unique names that
+  keep the same or smaller string size: `MBCView` -> `PBCView`;
+  `AppleClockExtra` -> `WorkspaceMenu`.
+- `WorkspaceMenu` is one of Jaguar SystemUIServer's whitelisted but unused
+  menu-extra principal class names, so SystemUIServer loads the Puma bundle
+  through its normal `NSBundle -principalClass` path.
+- Set Puma's `Info.plist` `NSPrincipalClass` to `WorkspaceMenu`.  All actual
+  rendering, resources and shadow code remain Puma's.
+- Jaguar CoreGraphics' `_CGStyleCreateWithDictionary` accepts Puma's shadow
+  keys (`Style=Shadow`, `Ka`, `Height`, `Radius`, `Elevation`, `Azimuth`,
+  `Saturate`) and the shadow renders correctly through the Puma view.
+- Patched binary MD5 `6e892ed59ec7b24f9a38afa87392d60f`, patched Info.plist
+  MD5 `9ee8e535dd64aab26967072bc018eaa6`.  Original Jaguar Clock.menu is
+  backed up as `/var/backups/Clock.menu.jaguar-orig.tar`.
+- Verified desktop capture after reboot shows `Sun 10:14 AM` with the same
+  shadow/font appearance as Puma; diagnostic `%a ` -> `ZZ ` patch confirmed
+  Puma's `MBCView` was the active implementation.
+
+## System Preferences pane icons matched to Puma 10.1
+
+Compared every `/System/Library/PreferencePanes/*/Contents/Resources/*.tiff`
+between Puma and Jaguar:
+
+- Most icons are already byte-identical (including `PrefApp.icns`,
+  `Next.tiff`, `Previous.tiff`, Displays `Displays.tiff` == Puma
+  `Monitors.tiff`, Login Items == Puma `Login.tiff`, My Account == Puma
+  `UsersPref.tiff`, Sound/Network/Sharing/etc.).
+- Four icons changed between 10.1 and 10.2 and are now replaced with Puma's
+  original TIFFs:
+  - `DesktopPictures.prefPane/Contents/Resources/DesktopPictures.tiff`
+  - `Keyboard.prefPane/Contents/Resources/Keyboard.tiff`
+  - `Mouse.prefPane/Contents/Resources/Mouse.tiff`
+  - `UniversalAccessPref.prefPane/Contents/Resources/UniversalAccessPref.tiff`
+- System Preferences also caches pane icons in
+  `~/Library/Caches/com.apple.preferencepanes.cache`.  The deploy script now
+  renames/removes that cache (`*.jagorig` backup) so it is rebuilt with Puma
+  icons; revert restores the original cache.
+
+Verified System Preferences after reboot with a fresh cache: Desktop,
+Keyboard, Mouse and Universal Access display the Puma 10.1 artwork.
+
+## Deploy/revert updates for Clock.menu and pane icons
+
+- `scripts/deploylib.py`: added the four icon file targets with pristine
+  Jaguar/final Puma MD5 checks, and `CLOCK_BUNDLE` with full original/final
+  file manifests and tar backup.
+- `scripts/deploy.py`: builds the four icons from `PUMA_PREF_PANES`, runs
+  `tools/patch_clock_bundle.py` on `PUMA_CLOCK_BUNDLE`, uploads all targets
+  plus the staged `ClockMenu` directory, verifies every MD5, creates missing
+  backups, atomically installs files and swaps the Clock bundle directory,
+  and invalidates the preference-pane cache.
+- `scripts/revert.py`: verifies file backups and Clock tar backup content
+  against original MD5s, atomically restores all files and the original
+  Clock bundle directory, restores font/preference caches, reboots, and
+  verifies original MD5s.
+- End-to-end tests: `deploy.py --no-reboot` + final verification, then
+  `revert.py --no-reboot` + original verification, then full `deploy.py`
+  with reboot + final verification.  All succeeded.
+- Backups now present on Jaguar under `/var/backups/`:
+  `DesktopPictures.tiff.jaguar-orig`, `Keyboard.tiff.jaguar-orig`,
+  `Mouse.tiff.jaguar-orig`, `UniversalAccessPref.tiff.jaguar-orig`, and
+  `Clock.menu.jaguar-orig.tar` alongside the original five system backups.
+- Added a brief retry in `deploylib.Remote.run` for the Jaguar VM's
+  occasional auth-only `Permission denied` SSH failure between rapid
+  connections; commands are never retried on other errors.

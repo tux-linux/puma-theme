@@ -10,6 +10,8 @@ Reproducible build steps:
   - HIServices: Puma text-shadow table
   - CoreGraphics: unquantized glyph bitmap path
   - LucidaGrande.dfont: Puma font
+  - preference pane icons: Puma 10.1 TIFFs for the icons Jaguar changed
+  - Clock.menu: Puma Clock bundle with class-name compatibility edits
 Then upload, back up pristine files, atomically install, rename font caches,
 and (by default) reboot and verify MD5s.
 """
@@ -27,6 +29,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
+    CLOCK_BUNDLE,
+    PUMA_CLOCK_MD5,
     PUMA_EXTRAS_MD5,
     PUMA_FONT_MD5,
     TARGETS,
@@ -46,14 +50,23 @@ def run_tool(args: list[str]) -> None:
 def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> None:
     puma_extras = Path(cfg.get("PUMA_EXTRAS", ""))
     puma_font = Path(cfg.get("PUMA_FONT", ""))
+    puma_clock = Path(cfg.get("PUMA_CLOCK_BUNDLE", ""))
+    puma_pref_panes = Path(cfg.get("PUMA_PREF_PANES", ""))
     if not cfg.get("PUMA_EXTRAS") or not puma_extras.exists():
         raise SystemExit("Set PUMA_EXTRAS to Puma 10.1 Extras.rsrc")
     if not cfg.get("PUMA_FONT") or not puma_font.exists():
         raise SystemExit("Set PUMA_FONT to Puma 10.1 LucidaGrande.dfont")
+    if not cfg.get("PUMA_CLOCK_BUNDLE") or not puma_clock.is_dir():
+        raise SystemExit("Set PUMA_CLOCK_BUNDLE to the extracted Puma 10.1 Clock.menu")
+    if not cfg.get("PUMA_PREF_PANES") or not puma_pref_panes.is_dir():
+        raise SystemExit("Set PUMA_PREF_PANES to Puma's PreferencePanes resource root")
     if md5_file(puma_extras) != PUMA_EXTRAS_MD5:
         raise SystemExit(f"Unexpected Puma Extras.rsrc MD5 for {puma_extras}")
     if md5_file(puma_font) != PUMA_FONT_MD5:
         raise SystemExit(f"Unexpected Puma LucidaGrande.dfont MD5 for {puma_font}")
+    clock_bin = puma_clock / "Contents" / "MacOS" / "Clock"
+    if not clock_bin.is_file() or md5_file(clock_bin) != PUMA_CLOCK_MD5:
+        raise SystemExit(f"Unexpected Puma Clock binary MD5 for {clock_bin}")
 
     stage_dir.mkdir(parents=True, exist_ok=True)
     py = sys.executable or "python3"
@@ -94,6 +107,27 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
     ])
     # LucidaGrande.dfont
     shutil.copyfile(puma_font, stage_dir / "LucidaGrande")
+    # Puma preference pane icons that changed between 10.1 and 10.2.
+    for t in TARGETS:
+        rel = t.get("puma_rel")
+        if not rel:
+            continue
+        src = puma_pref_panes / rel
+        if not src.is_file():
+            raise SystemExit(f"Missing Puma preference icon: {src}")
+        shutil.copyfile(src, stage_dir / t["key"])
+    # Puma Clock.menu with class-name compatibility edits for Jaguar.
+    run_tool([
+        py, str(tools / "patch_clock_bundle.py"),
+        "--input", str(puma_clock),
+        "--output", str(stage_dir / CLOCK_BUNDLE["key"]),
+    ])
+    for rel, expected in CLOCK_BUNDLE["final_files"].items():
+        got = md5_file(stage_dir / CLOCK_BUNDLE["key"] / rel)
+        if got != expected:
+            raise SystemExit(
+                f"Built Clock.menu/{rel} has MD5 {got}, expected {expected}"
+            )
 
     for t in TARGETS:
         path = stage_dir / t["key"]
@@ -129,6 +163,28 @@ def make_install_script(cfg: dict[str, str]) -> str:
             f"[ \"$got\" = '{t['orig_md5']}' ] || "
             f"{{ echo 'Current file is not pristine and backup is missing: {t['name']}'; exit 1; }}; fi",
         ]
+    # Clock.menu bundle: verify staged files and ensure an original bundle backup.
+    cb = CLOCK_BUNDLE
+    lines += [
+        f"CS='{remote_stage}/{cb['key']}'",
+        f"CT='{cb['path']}'",
+        f"CB=\"$BACKUP_DIR/{cb['backup']}\"",
+        "[ -d \"$CT\" ] || { echo 'Clock.menu is missing'; exit 1; }",
+    ]
+    for rel, expected in cb["final_files"].items():
+        lines += [
+            f"got=$(md5 -q \"$CS/{rel}\")",
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Staged MD5 mismatch: Clock.menu/{rel}'; exit 1; }}",
+        ]
+    orig_info = cb["orig_files"]["Contents/Info.plist"]
+    lines += [
+        "if [ ! -f \"$CB\" ]; then "
+        f"got=$(md5 -q \"$CT/Contents/Info.plist\"); "
+        f"[ \"$got\" = '{orig_info}' ] || "
+        "{ echo 'Current Clock.menu is not pristine and backup is missing'; exit 1; }; "
+        "tar -cf \"$CB\" -C \"$(dirname \"$CT\")\" \"$(basename \"$CT\")\"; fi",
+    ]
     # Create missing backups, preserving permissions.
     for t in TARGETS:
         lines += [
@@ -147,6 +203,21 @@ def make_install_script(cfg: dict[str, str]) -> str:
             f"chmod {t['mode']} \"$TMP\"",
             "mv \"$TMP\" \"$T\"",
         ]
+    # Install Clock.menu as a clean directory bundle, swapping it in place.
+    lines += [
+        "CD=$(dirname \"$CT\")",
+        "CTMP=\"$CD/.Clock.menu.puma-new.$$\"",
+        "COLD=\"$CD/.Clock.menu.puma-old.$$\"",
+        "rm -rf \"$CTMP\" \"$COLD\"",
+        "cp -R \"$CS\" \"$CTMP\"",
+        "chown -R root:wheel \"$CTMP\"",
+        "find \"$CTMP\" -type d -exec chmod 755 {} \\;",
+        "find \"$CTMP\" -type f -exec chmod 644 {} \\;",
+        "chmod 755 \"$CTMP/Contents/MacOS/Clock\"",
+        "mv \"$CT\" \"$COLD\"",
+        "mv \"$CTMP\" \"$CT\"",
+        "rm -rf \"$COLD\"",
+    ]
     # Rename/remove stale font caches; keep first originals as .jagorig.
     for cache in (
         "/System/Library/Fonts/.coveredCharCache",
@@ -158,6 +229,15 @@ def make_install_script(cfg: dict[str, str]) -> str:
             "if [ -f \"$C\" ]; then "
             "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; else mv \"$C\" \"$C.jagorig\"; fi; fi",
         ]
+    # Invalidate the preference-pane icon cache so it is rebuilt with the
+    # Puma TIFFs on next System Preferences launch.
+    lines += [
+        "for C in /Users/*/Library/Caches/com.apple.preferencepanes.cache "
+        "/Library/Caches/com.apple.preferencepanes.cache; do",
+        "  [ -f \"$C\" ] || continue",
+        "  if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; else mv \"$C\" \"$C.jagorig\"; fi",
+        "done",
+    ]
     lines += [
         f"rm -rf '{remote_stage}'",
         "sync",
@@ -190,6 +270,7 @@ def main() -> int:
     print("Built artifacts:")
     for t in TARGETS:
         print(f"  {t['name']}: {t['final_md5']}")
+    print(f"  Clock.menu/Contents/MacOS/Clock: {CLOCK_BUNDLE['final_files']['Contents/MacOS/Clock']}")
 
     print("Uploading staged artifacts...")
     upload_stage(remote, stage_dir)

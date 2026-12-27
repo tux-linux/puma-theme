@@ -16,6 +16,10 @@ Working patches now cover:
 - Puma `LucidaGrande.dfont` and unquantized CoreGraphics glyph rendering
 - Puma slider/scrollbar thumb geometry and scrollbar thumb frame/tile phases
   in `HIToolbox`
+- Puma `Clock.menu` (with class-name compatibility edits) for the menu-bar
+  date and its soft shadow
+- Puma 10.1 preference-pane icons for Desktop, Keyboard, Mouse and
+  Universal Access (invalidating System Preferences' icon cache)
 
 Remaining polish items (window title/menu text pixel shifts, small tone
 differences, animated controls validation, Dock/menu-bar bottom edge) are
@@ -36,14 +40,17 @@ Connection settings and local paths live in an **untracked**
 `scripts/vm.local` file (or environment variables); no VM credentials or
 addresses are committed.  See `scripts/deploylib.py` for the recognized
 settings (`JAGUAR_SSH` or `JAGUAR_TARGET`/`JAGUAR_SSH_OPTS`,
-`JAGUAR_SUDO_PASS`, `PUMA_EXTRAS`, `PUMA_FONT`).  If `JAGUAR_SSH` is not
+`JAGUAR_SUDO_PASS`, `PUMA_EXTRAS`, `PUMA_FONT`, `PUMA_CLOCK_BUNDLE`,
+`PUMA_PREF_PANES`).  If `JAGUAR_SSH` is not
 set, the scripts call `ssh` directly; for password auth one can point
 `JAGUAR_SSH` at a local helper such as `sshpass -e ssh ... user@host`.
 
 Original Jaguar files are backed up on the guest under `/var/backups/`
-(`*.jaguar-orig`).  `revert.py` restores them and restores the original
-font cache names.  System files are always installed via a temp file in
-the same directory followed by atomic `mv`.
+(`*.jaguar-orig`; the Clock.menu bundle is backed up as
+`Clock.menu.jaguar-orig.tar`).  `revert.py` restores them and restores the
+original font/preference cache names.  System files are always installed
+via a temp file in the same directory followed by atomic `mv`; the
+Clock.menu bundle is staged next to its destination and swapped in. 
 
 ## Layout
 

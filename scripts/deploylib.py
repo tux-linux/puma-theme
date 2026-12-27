@@ -13,6 +13,8 @@ Recognized settings:
   JAGUAR_SUDO_PASS  password supplied to ``sudo -S`` on the guest.
   PUMA_EXTRAS       local path to Puma 10.1 Extras.rsrc
   PUMA_FONT         local path to Puma 10.1 LucidaGrande.dfont
+  PUMA_CLOCK_BUNDLE local path to Puma 10.1 Clock.menu bundle
+  PUMA_PREF_PANES   local root of Puma 10.1 PreferencePanes resources
   BUILD_DIR         local artifact directory (default: build/deploy)
   BACKUP_DIR        guest backup directory (default: /var/backups)
   WAIT_SSH_TIMEOUT  seconds to wait for the guest to come back (default 180)
@@ -35,6 +37,34 @@ ROOT = Path(__file__).resolve().parent.parent
 
 PUMA_EXTRAS_MD5 = "c8c7af59769b52fd976a246a87e26fe1"
 PUMA_FONT_MD5 = "366abb052da001070e6c190d88c1aa77"
+PUMA_CLOCK_MD5 = "2ac428a24cce2692e297711210456467"
+
+# Puma Clock.menu is a directory bundle, so it is backed up as a tar and
+# installed/reverted by atomically swapping the directory in its parent.
+CLOCK_BUNDLE = {
+    "key": "ClockMenu",
+    "name": "Clock.menu",
+    "path": "/System/Library/CoreServices/Menu Extras/Clock.menu",
+    "backup": "Clock.menu.jaguar-orig.tar",
+    "orig_files": {
+        "Contents/Info.plist": "a3deb4965995c52b5307019268215530",
+        "Contents/version.plist": "c1845873f4a21b976c1fbc8342e55a7b",
+        "Contents/Resources/Clock_Base.tif": "941797c3e8b04018e3979b61c69fa555",
+        "Contents/Resources/Clock_BaseWhite.tif": "540fc78ebe10b674e2612c2379ceb84a",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "1654f0d2301075670bee29020c3cd010",
+        "Contents/Resources/English.lproj/Localizable.strings": "7c390a24935e0dd61135b4a6c5dc1019",
+    },
+    "final_files": {
+        "Contents/Info.plist": "9ee8e535dd64aab26967072bc018eaa6",
+        "Contents/PkgInfo": "189f15f054a11445de17ea02b1dc4213",
+        "Contents/version.plist": "c0e1f6a282734f9bacf12e7c6f2b93a5",
+        "Contents/MacOS/Clock": "6e892ed59ec7b24f9a38afa87392d60f",
+        "Contents/Resources/Clock_Base.tif": "941797c3e8b04018e3979b61c69fa555",
+        "Contents/Resources/Clock_BaseWhite.tif": "540fc78ebe10b674e2612c2379ceb84a",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "08ad6a147a85d2c3e17bb5525243cca1",
+        "Contents/Resources/English.lproj/Localizable.strings": "1d10fdcd9051ec32e843c769ede4ad24",
+    },
+}
 
 TARGETS = [
     {
@@ -82,6 +112,46 @@ TARGETS = [
         "orig_md5": "58efe5f45290436b94780794d37eb04b",
         "final_md5": "366abb052da001070e6c190d88c1aa77",
     },
+    {
+        "key": "PrefIconDesktop",
+        "name": "DesktopPictures.tiff",
+        "path": "/System/Library/PreferencePanes/DesktopPictures.prefPane/Contents/Resources/DesktopPictures.tiff",
+        "backup": "DesktopPictures.tiff.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "075fc2da8b6980e66bfd58c186b41fa7",
+        "final_md5": "9b1f88360609981fa2c20bc8b84c4406",
+        "puma_rel": "DesktopPictures.prefPane/Contents/Resources/DesktopPictures.tiff",
+    },
+    {
+        "key": "PrefIconKeyboard",
+        "name": "Keyboard.tiff",
+        "path": "/System/Library/PreferencePanes/Keyboard.prefPane/Contents/Resources/Keyboard.tiff",
+        "backup": "Keyboard.tiff.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "a8204430b6ff0f0501c62e0772fe37a8",
+        "final_md5": "316c01ffd63318661b3128425f7baf0b",
+        "puma_rel": "Keyboard.prefPane/Contents/Resources/Keyboard.tiff",
+    },
+    {
+        "key": "PrefIconMouse",
+        "name": "Mouse.tiff",
+        "path": "/System/Library/PreferencePanes/Mouse.prefPane/Contents/Resources/Mouse.tiff",
+        "backup": "Mouse.tiff.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "79b657c893e73d59eed84d1b3dc82e89",
+        "final_md5": "dbb3c195cab4774b4e012b2d4aa2ca6c",
+        "puma_rel": "Mouse.prefPane/Contents/Resources/Mouse.tiff",
+    },
+    {
+        "key": "PrefIconUniversalAccess",
+        "name": "UniversalAccessPref.tiff",
+        "path": "/System/Library/PreferencePanes/UniversalAccessPref.prefPane/Contents/Resources/UniversalAccessPref.tiff",
+        "backup": "UniversalAccessPref.tiff.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "a4aaef7c070a0ecdd624762f6dde7ca6",
+        "final_md5": "32c74df182c7e224c5dd670d68095e3e",
+        "puma_rel": "UniversalAccessPref.prefPane/Contents/Resources/UniversalAccessPref.tiff",
+    },
 ]
 
 FONT_CACHES = [
@@ -122,6 +192,8 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
         "JAGUAR_SUDO_PASS",
         "PUMA_EXTRAS",
         "PUMA_FONT",
+        "PUMA_CLOCK_BUNDLE",
+        "PUMA_PREF_PANES",
         "BUILD_DIR",
         "BACKUP_DIR",
         "WAIT_SSH_TIMEOUT",
@@ -159,13 +231,26 @@ class Remote:
         data: bytes | None = None,
         timeout: int | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(
-            [*self.ssh_prefix, remote_cmd],
-            input=data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=timeout,
-        )
+        # The Jaguar VM's old sshd occasionally rejects a rapid new connection
+        # with "Permission denied" before the command runs; retry auth-only
+        # failures briefly so multi-command deploys are reliable.
+        for attempt in range(3):
+            proc = subprocess.run(
+                [*self.ssh_prefix, remote_cmd],
+                input=data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=timeout,
+            )
+            if (
+                proc.returncode == 255
+                and b"Permission denied" in proc.stderr
+                and attempt < 2
+            ):
+                time.sleep(1.5)
+                continue
+            return proc
+        return proc
 
     def check(self, remote_cmd: str, *, data: bytes | None = None, timeout: int | None = None) -> bytes:
         proc = self.run(remote_cmd, data=data, timeout=timeout)
@@ -273,6 +358,20 @@ class Remote:
                 f"[ \"$got\" = '{t[field]}' ] || "
                 f"{{ echo 'MD5 mismatch for {t['name']}: ' \"$got\"; exit 1; }}"
             )
+        cb = CLOCK_BUNDLE
+        files = cb["orig_files"] if which == "orig" else cb["final_files"]
+        lines.append(f"T='{cb['path']}'")
+        for rel, expected in files.items():
+            lines.append(
+                f"got=$(md5 -q \"$T/{rel}\"); "
+                f"[ \"$got\" = '{expected}' ] || "
+                f"{{ echo 'MD5 mismatch for Clock.menu/{rel}: ' \"$got\"; exit 1; }}"
+            )
+        if which == "orig":
+            lines.append(
+                "[ ! -e \"$T/Contents/MacOS/Clock\" ] || "
+                "{ echo 'Unexpected Clock executable after revert'; exit 1; }"
+            )
         lines.append("echo OK")
         out = self.sudo_sh("\n".join(lines) + "\n")
         if b"OK" not in out:
@@ -289,6 +388,31 @@ def upload_stage(remote: Remote, stage_dir: Path) -> None:
             info.size = len(data)
             info.mode = 0o644
             tf.addfile(info, io.BytesIO(data))
+        cb = CLOCK_BUNDLE
+        bundle_dir = stage_dir / cb["key"]
+        if not bundle_dir.is_dir():
+            raise SystemExit(f"Missing staged bundle directory {bundle_dir}")
+        root_info = tarfile.TarInfo(cb["key"])
+        root_info.type = tarfile.DIRTYPE
+        root_info.mode = 0o755
+        tf.addfile(root_info)
+        for dirpath, dirnames, filenames in os.walk(bundle_dir):
+            dirnames.sort()
+            filenames.sort()
+            for d in dirnames:
+                p = Path(dirpath) / d
+                info = tarfile.TarInfo(p.relative_to(stage_dir).as_posix())
+                info.type = tarfile.DIRTYPE
+                info.mode = 0o755
+                tf.addfile(info)
+            for f in filenames:
+                p = Path(dirpath) / f
+                rel = p.relative_to(stage_dir).as_posix()
+                data = p.read_bytes()
+                info = tarfile.TarInfo(rel)
+                info.size = len(data)
+                info.mode = 0o755 if rel.endswith("/MacOS/Clock") else 0o644
+                tf.addfile(info, io.BytesIO(data))
     remote_stage = "/tmp/puma-on-jaguar-stage"
     remote.check(f"rm -rf {remote_stage}")
     remote.check(f"mkdir -p {remote_stage}")
@@ -299,6 +423,13 @@ def upload_stage(remote: Remote, stage_dir: Path) -> None:
             f"got=$(md5 -q '{remote_stage}/{t['key']}'); "
             f"[ \"$got\" = '{t['final_md5']}' ] || "
             f"{{ echo 'Staged MD5 mismatch for {t['name']}'; exit 1; }}"
+        )
+    cb = CLOCK_BUNDLE
+    for rel, expected in cb["final_files"].items():
+        remote_stage_check.append(
+            f"got=$(md5 -q '{remote_stage}/{cb['key']}/{rel}'); "
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Staged MD5 mismatch for Clock.menu/{rel}'; exit 1; }}"
         )
     remote.run_sh("\n".join(["set -e", *remote_stage_check]) + "\n")
 

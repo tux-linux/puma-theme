@@ -3,7 +3,8 @@
 
 Run on the host; uses the same untracked scripts/vm.local / environment
 configuration as scripts/deploy.py.  Restores:
-  HIToolbox, Extras.rsrc, HIServices, CoreGraphics, LucidaGrande.dfont
+  HIToolbox, Extras.rsrc, HIServices, CoreGraphics, LucidaGrande.dfont,
+  the four Puma preference pane icons, and the original Clock.menu bundle
 and the original font cache names, then reboots and verifies MD5s.
 """
 
@@ -18,6 +19,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
+    CLOCK_BUNDLE,
     TARGETS,
     Remote,
     load_config,
@@ -40,6 +42,11 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"[ \"$got\" = '{t['orig_md5']}' ] || "
             f"{{ echo 'Backup MD5 mismatch: {t['name']}'; exit 1; }}",
         ]
+    cb = CLOCK_BUNDLE
+    lines += [
+        f"CB=\"$BACKUP_DIR/{cb['backup']}\"",
+        "[ -f \"$CB\" ] || { echo 'Missing backup: '" + cb["backup"] + "; exit 1; }",
+    ]
     # Atomically restore targets.
     for t in TARGETS:
         lines += [
@@ -52,6 +59,30 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"chmod {t['mode']} \"$TMP\"",
             "mv \"$TMP\" \"$T\"",
         ]
+    # Restore Clock.menu from its tar backup, verifying the original files.
+    lines += [
+        f"CT='{cb['path']}'",
+        "CD=$(dirname \"$CT\")",
+        "CR=\"$CD/.Clock.menu.revert.$$\"",
+        "COLD=\"$CD/.Clock.menu.puma-old.$$\"",
+        "rm -rf \"$CR\" \"$COLD\"",
+        "mkdir \"$CR\"",
+        "tar -xf \"$CB\" -C \"$CR\"",
+    ]
+    for rel, expected in cb["orig_files"].items():
+        lines += [
+            f"got=$(md5 -q \"$CR/Clock.menu/{rel}\")",
+            f"[ \"$got\" = '{expected}' ] || "
+            f"{{ echo 'Clock.menu backup content mismatch: {rel}'; exit 1; }}",
+        ]
+    lines += [
+        "chown -R root:wheel \"$CR/Clock.menu\"",
+        "find \"$CR/Clock.menu\" -type d -exec chmod 755 {} \\;",
+        "find \"$CR/Clock.menu\" -type f -exec chmod 644 {} \\;",
+        "if [ -d \"$CT\" ]; then mv \"$CT\" \"$COLD\"; fi",
+        "mv \"$CR/Clock.menu\" \"$CT\"",
+        "rm -rf \"$CR\" \"$COLD\"",
+    ]
     # Restore original font caches.
     for cache in (
         "/System/Library/Fonts/.coveredCharCache",
@@ -62,6 +93,13 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"C='{cache}'",
             "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
         ]
+    # Restore the original preference-pane cache if one was backed up.
+    lines += [
+        "for C in /Users/*/Library/Caches/com.apple.preferencepanes.cache "
+        "/Library/Caches/com.apple.preferencepanes.cache; do",
+        "  if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
+        "done",
+    ]
     lines += [
         "sync",
         "echo REVERT_OK",
