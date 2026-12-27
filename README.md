@@ -7,6 +7,8 @@ The approach is to reuse the original Puma 10.1 system resources and
 binaries (native artwork, colors, fonts, shadows) instead of repainting
 anything by hand.
 
+![Puma-themed Mac OS X 10.2 Jaguar desktop with Finder, About This Mac, System Preferences and an Aqua controls window](docs/images/puma-on-jaguar.png)
+
 ## Status
 
 Working patches now cover:
