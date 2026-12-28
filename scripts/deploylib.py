@@ -64,6 +64,9 @@ PUMA_PREF_ICON_MD5 = {
     "Mouse.prefPane/Contents/Resources/Mouse.tiff": "dbb3c195cab4774b4e012b2d4aa2ca6c",
     "UniversalAccessPref.prefPane/Contents/Resources/UniversalAccessPref.tiff": "32c74df182c7e224c5dd670d68095e3e",
 }
+PUMA_FINDER_LOCALIZED_MD5 = "669a537255bb1c1163af63adbaadf29a"
+PUMA_FINDER_TOOLBAR_MD5 = "61daa0292eff808290c5a9b97ce94773"
+PUMA_FINDER_COMPUTER_MD5 = "c577409f649da80d41b31dcd74d8fa69"
 
 # Puma Clock.menu is a directory bundle, so it is backed up as a tar and
 # installed/reverted by atomically swapping the directory in its parent.
@@ -165,6 +168,15 @@ TARGETS_JAGUAR = [
         "final_md5": "a83cafd5a0893d22474527d0427452fa",
     },
     {
+        "key": "AppKit",
+        "name": "AppKit",
+        "path": "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "backup": "AppKit.jaguar-orig",
+        "mode": "755",
+        "orig_md5": "e374e82118f50ab695ede1174ef1c5f3",
+        "final_md5": "57e878b4ad000168aff75b3e9391d285",
+    },
+    {
         "key": "Extras",
         "name": "Extras.rsrc",
         "path": "/System/Library/Frameworks/Carbon.framework/Versions/A/Frameworks/HIToolbox.framework/Versions/A/Resources/Extras.rsrc",
@@ -240,6 +252,33 @@ TARGETS_JAGUAR = [
         "final_md5": "32c74df182c7e224c5dd670d68095e3e",
         "puma_rel": "UniversalAccessPref.prefPane/Contents/Resources/UniversalAccessPref.tiff",
     },
+    {
+        "key": "FinderLocalized",
+        "name": "Finder Localized.rsrc",
+        "path": "/System/Library/CoreServices/Finder.app/Contents/Resources/English.lproj/Localized.rsrc",
+        "backup": "Finder-Localized.rsrc.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "ef3354202613ea9689394b993a3e3c01",
+        "final_md5": "fa7e84955723e2083d5d44f9353ee477",
+    },
+    {
+        "key": "FinderToolbar",
+        "name": "Finder toolbar.plist",
+        "path": "/System/Library/CoreServices/Finder.app/Contents/Resources/toolbar.plist",
+        "backup": "Finder-toolbar.plist.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "d38e5d55142f4ae733d46120e69dd7db",
+        "final_md5": "61daa0292eff808290c5a9b97ce94773",
+    },
+    {
+        "key": "FinderComputerIcon",
+        "name": "Finder computer icon (iMac.icns)",
+        "path": "/System/Library/CoreServices/SystemIcons.bundle/Contents/Resources/iMac.icns",
+        "backup": "iMac.icns.jaguar-orig",
+        "mode": "644",
+        "orig_md5": "d08838de69f0cf0b35a69eabddbb99df",
+        "final_md5": "c577409f649da80d41b31dcd74d8fa69",
+    },
 ]
 
 TARGETS_TIGER = [
@@ -303,6 +342,9 @@ PROFILES = {
             "PUMA_CLOCK_BUNDLE",
             "PUMA_PREF_PANES",
             "PUMA_DOCK_RESOURCES",
+            "PUMA_FINDER_LOCALIZED",
+            "PUMA_FINDER_TOOLBAR",
+            "PUMA_FINDER_COMPUTER",
         ],
         "font_rendering_patch": True,
     },
@@ -391,6 +433,9 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
         "PUMA_CLOCK_BUNDLE",
         "PUMA_PREF_PANES",
         "PUMA_DOCK_RESOURCES",
+        "PUMA_FINDER_LOCALIZED",
+        "PUMA_FINDER_TOOLBAR",
+        "PUMA_FINDER_COMPUTER",
         "FONT_RENDERING_PATCH",
         "BUILD_DIR",
         "BACKUP_DIR",
@@ -416,6 +461,9 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     cfg.setdefault("PUMA_CLOCK_BUNDLE", str(puma_dir / "Clock.menu"))
     cfg.setdefault("PUMA_PREF_PANES", str(puma_dir / "PreferencePanes"))
     cfg.setdefault("PUMA_DOCK_RESOURCES", str(puma_dir / "DockResources"))
+    cfg.setdefault("PUMA_FINDER_LOCALIZED", str(puma_dir / "FinderLocalized.rsrc"))
+    cfg.setdefault("PUMA_FINDER_TOOLBAR", str(puma_dir / "FinderToolbar.plist"))
+    cfg.setdefault("PUMA_FINDER_COMPUTER", str(puma_dir / "FinderComputer.icns"))
     cfg.setdefault("TARGET_USER", "nicolas")
     cfg.setdefault("TARGET_PORT", "22")
     cfg.setdefault("FONT_RENDERING_PATCH", "1")
@@ -474,6 +522,9 @@ def validate_deploy_assets(cfg: dict[str, str], profile: dict | None = None) -> 
         "PUMA_CLOCK_BUNDLE": "dir",
         "PUMA_PREF_PANES": "dir",
         "PUMA_DOCK_RESOURCES": "dir",
+        "PUMA_FINDER_LOCALIZED": "file",
+        "PUMA_FINDER_TOOLBAR": "file",
+        "PUMA_FINDER_COMPUTER": "file",
     }
     for key in keys:
         p = Path(cfg[key])

@@ -27,6 +27,11 @@ Working patches cover:
   Universal Access (invalidating System Preferences' icon cache)
 - Puma-style Dock background (Puma's PDF-derived pinstripe/edge patterns
   drawn by a code cave in Jaguar's Dock, keeping Jaguar's Dock features)
+- Puma Finder toolbar: Puma's Back arrow PICTs, Puma's `toolbar.plist` (no
+  Forward/Search default items), and the Puma black-monitor Computer icon
+- Puma Cocoa push-button text shadows restored in AppKit (`NSButtonCell`
+  title drawing), covering AquaTerm preferences, Mail setup dialogs and all
+  standard Cocoa push buttons/checkbox titles
 
 ### Tiger 10.4 (in progress)
 Working patches cover:
@@ -61,8 +66,8 @@ python3 scripts/fetch_puma.py <puma-ip> <ssh-password>
 
 Use `-` as the password to prompt securely (`--user` defaults to `nicolas`,
 `--port` to `22`).  The fetcher verifies the Puma Extras.rsrc, font, Clock
-binary, Dock PDF patterns and preference icon MD5s before replacing the local
-assets.  No environment variables are needed.
+binary, Dock PDF patterns, preference icon and Finder resource MD5s before
+replacing the local assets.  No environment variables are needed.
 
 ## Deploy / revert
 

@@ -71,6 +71,9 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
         puma_clock = Path(cfg.get("PUMA_CLOCK_BUNDLE", ""))
         puma_pref_panes = Path(cfg.get("PUMA_PREF_PANES", ""))
         puma_dock_resources = Path(cfg.get("PUMA_DOCK_RESOURCES", ""))
+        puma_finder_localized = Path(cfg.get("PUMA_FINDER_LOCALIZED", ""))
+        puma_finder_toolbar = Path(cfg.get("PUMA_FINDER_TOOLBAR", ""))
+        puma_finder_computer = Path(cfg.get("PUMA_FINDER_COMPUTER", ""))
         if md5_file(puma_extras) != PUMA_EXTRAS_MD5:
             raise SystemExit(f"Unexpected Puma Extras.rsrc MD5 for {puma_extras}")
         if md5_file(puma_font) != PUMA_FONT_MD5:
@@ -89,6 +92,12 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
         else:
             print("Skipping CoreGraphics font-rendering patch (keeping Jaguar glyph rendering)")
             shutil.copyfile(orig_dir / "CoreGraphics", stage_dir / "CoreGraphics")
+        # AppKit push-button text shadows (Puma NSButtonCell _setTextShadow).
+        run_tool([
+            py, str(tools / "patch_appkit_jaguar.py"),
+            "--input", str(orig_dir / "AppKit"),
+            "--output", str(stage_dir / "AppKit"),
+        ])
         # HIServices
         run_tool([
             py, str(tools / "patch_text_shadows.py"),
@@ -127,6 +136,18 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             if not src.is_file():
                 raise SystemExit(f"Missing Puma preference icon: {src}")
             shutil.copyfile(src, stage_dir / t["key"])
+        # Puma Finder toolbar arrow PICTs/layout and Computer icon.
+        run_tool([
+            py, str(tools / "build_finder_jaguar.py"),
+            "--jaguar-localized", str(orig_dir / "FinderLocalized"),
+            "--jaguar-toolbar", str(orig_dir / "FinderToolbar"),
+            "--puma-localized", str(puma_finder_localized),
+            "--puma-toolbar", str(puma_finder_toolbar),
+            "--puma-computer-icon", str(puma_finder_computer),
+            "--out-localized", str(stage_dir / "FinderLocalized"),
+            "--out-toolbar", str(stage_dir / "FinderToolbar"),
+            "--out-computer-icon", str(stage_dir / "FinderComputerIcon"),
+        ])
         # Puma Clock.menu with class-name compatibility edits for Jaguar.
         run_tool([
             py, str(tools / "patch_clock_bundle.py"),

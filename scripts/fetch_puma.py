@@ -33,6 +33,9 @@ from deploylib import (  # noqa: E402
     PUMA_CLOCK_MD5,
     PUMA_DOCK_PDF_MD5,
     PUMA_EXTRAS_MD5,
+    PUMA_FINDER_COMPUTER_MD5,
+    PUMA_FINDER_LOCALIZED_MD5,
+    PUMA_FINDER_TOOLBAR_MD5,
     PUMA_FONT_MD5,
     PUMA_PREF_ICON_MD5,
     SSHClient,
@@ -45,6 +48,7 @@ REMOTE_FONT = "System/Library/Fonts/LucidaGrande.dfont"
 REMOTE_CLOCK = "System/Library/CoreServices/Menu Extras/Clock.menu"
 REMOTE_DOCK_RES = "System/Library/CoreServices/Dock.app/Contents/Resources"
 REMOTE_PREF_PANES = "System/Library/PreferencePanes"
+REMOTE_FINDER_RES = "System/Library/CoreServices/Finder.app/Contents/Resources"
 
 PREF_ICON_RELS = [
     "DesktopPictures.prefPane/Contents/Resources/DesktopPictures.tiff",
@@ -60,6 +64,9 @@ REMOTE_PATHS = [
     f"{REMOTE_DOCK_RES}/left.pdf",
     f"{REMOTE_DOCK_RES}/middle.pdf",
     f"{REMOTE_DOCK_RES}/right.pdf",
+    f"{REMOTE_FINDER_RES}/English.lproj/Localized.rsrc",
+    f"{REMOTE_FINDER_RES}/toolbar.plist",
+    f"{REMOTE_FINDER_RES}/computer.icns",
     *[f"{REMOTE_PREF_PANES}/{rel}" for rel in PREF_ICON_RELS],
 ]
 
@@ -124,6 +131,18 @@ def fetch(host: str, password: str, user: str, port: str, output: Path) -> None:
                 tmp / "DockResources" / pdf,
                 members[f"{REMOTE_DOCK_RES}/{pdf}"],
             )
+        write_file(
+            tmp / "FinderLocalized.rsrc",
+            members[f"{REMOTE_FINDER_RES}/English.lproj/Localized.rsrc"],
+        )
+        write_file(
+            tmp / "FinderToolbar.plist",
+            members[f"{REMOTE_FINDER_RES}/toolbar.plist"],
+        )
+        write_file(
+            tmp / "FinderComputer.icns",
+            members[f"{REMOTE_FINDER_RES}/computer.icns"],
+        )
         for rel in PREF_ICON_RELS:
             write_file(
                 tmp / "PreferencePanes" / rel,
@@ -146,6 +165,23 @@ def fetch(host: str, password: str, user: str, port: str, output: Path) -> None:
             checks.append(
                 (tmp / "PreferencePanes" / rel, expected, f"Puma {rel}")
             )
+        checks += [
+            (
+                tmp / "FinderLocalized.rsrc",
+                PUMA_FINDER_LOCALIZED_MD5,
+                "Puma Finder Localized.rsrc",
+            ),
+            (
+                tmp / "FinderToolbar.plist",
+                PUMA_FINDER_TOOLBAR_MD5,
+                "Puma Finder toolbar.plist",
+            ),
+            (
+                tmp / "FinderComputer.icns",
+                PUMA_FINDER_COMPUTER_MD5,
+                "Puma Finder computer.icns",
+            ),
+        ]
         for path, expected, label in checks:
             if not path.is_file():
                 raise SystemExit(f"Missing fetched asset: {label} ({path})")
@@ -169,6 +205,7 @@ def fetch(host: str, password: str, user: str, port: str, output: Path) -> None:
         print(f"  Clock.menu files: {clock_count}")
         print(f"  Dock PDF patterns: {len(PUMA_DOCK_PDF_MD5)}")
         print(f"  Preference icons: {len(PREF_ICON_RELS)}")
+        print("  Finder resources: Localized.rsrc, toolbar.plist, computer.icns")
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

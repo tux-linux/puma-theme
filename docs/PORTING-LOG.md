@@ -648,3 +648,88 @@ Remaining Tiger work:
   verification handle them like other targets.
 - Verified on Tiger after full deploy + reboot: Spotlight icon remains, sits
   directly on Puma pinstripes, and the glossy Aqua capsule is gone.
+
+## Jaguar Finder toolbar and Computer icon matched to Puma
+
+- Added Puma Finder assets to `scripts/fetch_puma.py` and
+  `scripts/deploylib.py`:
+  - `Finder Localized.rsrc` (`English.lproj/Localized.rsrc`) — Puma Back
+    arrow PICTs `7600`, `7601`, `7602`, `7605`-`7609` transplanted into
+    Jaguar's resource file; Jaguar's added Forward PICTs `7610`-`7618` are
+    untouched but no longer referenced by the default toolbar.
+  - `toolbar.plist` — Puma's default toolbar items only (`BACK`, `SWCH`,
+    separator, `COMP`, `HOME`, `FAVS`, `APPS`), removing Jaguar's default
+    Forward and Search items.
+  - `SystemIcons.bundle/Contents/Resources/iMac.icns` — replaced with
+    Puma Finder's black-monitor `computer.icns`.
+- `tools/build_finder_jaguar.py` verifies all source MD5s and produces:
+  - `Finder Localized.rsrc` MD5 `fa7e84955723e2083d5d44f9353ee477`
+  - `toolbar.plist` MD5 `61daa0292eff808290c5a9b97ce94773`
+  - `iMac.icns` MD5 `c577409f649da80d41b31dcd74d8fa69`
+- Replacing `Finder.rsrc` was not needed; Puma's `home.icns` already matches
+  Jaguar's SystemIcons entry and the remaining Finder.rsrc differences are
+  Jaguar column-view/strings additions.
+- Verified visually on Jaguar: Finder shows the Puma Back arrow, no default
+  Forward/Search buttons, and the black-monitor Computer icon.
+
+## Jaguar Cocoa push-button text shadows restored in AppKit
+
+- Follow-up diagnosis: the missing shadows on AquaTerm preferences buttons
+  and Mail's initial setup dialog were not caused by HIServices font records.
+  Puma's AppKit has `-[NSButtonCell _setTextShadow]` and calls it from
+  `-[NSButtonCell drawInteriorWithFrame:inView:]` at two title-drawing
+  sites:
+  1. normal direct title draw: `+[NSGraphicsContext saveGraphicsState]`,
+     `[self _setTextShadow]`, `_drawCenteredVerticallyInRect:`,
+     `+[NSGraphicsContext restoreGraphicsState]`;
+  2. cached title draw into a locked `NSImage`, where the shadow is set while
+     `lockFocus` is active.
+  Both calls are conditional on `_hasImage == 0` (title-only cells).
+- Puma's `_setTextShadow` parses `{ Style = Shadow; Height = 2; Radius = 2;
+  Azimuth = 90; Ka = 0.6; }` with `CGSReadObjectFromCString`, gets
+  `[[NSGraphicsContext currentContext] graphicsPort]`, interns `"Style"` with
+  `CGSUniqueCString`, and calls `CGSSetGStateAttribute`.  Jaguar removed the
+  helper and both calls from `NSButtonCell`, but still contains the identical
+  descriptor string at `0x93443ab4` and the same inlined setup in
+  `-[NSStatusBarButtonCell drawWithFrame:inView:]`.
+- Added `tools/patch_appkit_jaguar.py` for pristine Jaguar AppKit
+  (`e374e82118f50ab695ede1174ef1c5f3`):
+  - inserts a position-independent PPC code cave in Mach-O header padding at
+    `0x93070e70` (inside executable `__TEXT`, before `__text`);
+  - redirects the two `objc_msgSend_stret` title-draw calls in
+    `drawInteriorWithFrame:inView:` (`0x931014b8` direct, `0x931012f4`
+    cached) through cave entries;
+  - checks `_hasImage` via `objc_msgSend` and skips image cells, matching
+    Puma; applies the Ka=0.6 shadow using AppKit's existing CoreGraphics
+    functions;
+  - computes all AppKit addresses PC-relative so dyld slides are safe, reads
+    selectors through runtime-fixed `__message_refs` cells, and reuses the
+    existing writable `__DATA` shadow cache cell used by
+    `NSStatusBarButtonCell`;
+  - keeps local variables at/above `0x50(r1)` (outside PPC ABI linkage and
+    parameter save areas) and preserves caller arguments/callee-saved regs.
+- Corrected two mistakes while developing the cave:
+  - Passing raw selector-name string addresses directly to `objc_msgSend`
+    fails on Jaguar because runtime `SEL`s are selector objects; selectors
+    must be loaded from `__message_refs` cells (as normal AppKit code does).
+    This first cave caused AppKit exceptions and prevented windows containing
+    push buttons from opening properly.
+  - Storing saved arguments at `0x20`-`0x3c(r1)` let callees overwrite them
+    in the PPC parameter save area, corrupting the restored title-draw call.
+    Moving locals to `0x50(r1)` and larger fixed the crash.
+- Testing note: running AppKit through `DYLD_FRAMEWORK_PATH` is not a valid
+  harness for this binary — even pristine AppKit fails because its
+  `__message_refs` cells are not fixed up under that override.  Verified
+  instead by installing the patched framework atomically and testing a Cocoa
+  button-cell draw harness plus the real apps.
+- Final Jaguar AppKit MD5 `57e878b4ad000168aff75b3e9391d285`.
+- Verified after reboot on Jaguar:
+  - AquaTerm preferences Apply/Close button titles now have the Puma gray
+    shadow (compared pixel crops against pre-patch captures).
+  - Mail's initial setup dialog Quit/OK buttons now render with the same text
+    shadow pattern as Puma's Mail setup dialog (side-by-side crop comparison).
+  - `scripts/deploy.py jaguar ...` full build/install/reboot -> `DEPLOY_OK`
+    and all final MD5s verified, including the new AppKit and Finder targets.
+  - `scripts/revert.py jaguar ...` full revert/reboot restored original MD5s
+    (including AppKit `e374e821...`), then deploy restored the final theme.
+- Both tracked Jaguar follow-ups in `TODO.md` are now complete.
