@@ -37,11 +37,13 @@ Working patches cover:
 - Puma's `LucidaGrande.dfont` sfnt resources with Tiger `OS/2`/`gasp` tables
   injected so Tiger ATS accepts the Puma font instead of falling back to
   Helvetica
+- Puma pinstripes under Tiger's Spotlight menu-bar item (replacing the glossy
+  Aqua `MDSearchWidget_Normal-1/-6.tiff` capsule with the Puma menu-bar rows
+  while preserving the Spotlight icon)
 
-Still to port to Tiger: pixel-identical Puma menu bar (with pinstripes under
-the Spotlight item instead of a glossy Aqua bar), HIToolbox slider/scrollbar
-geometry and track phases, clock menu extra, Dock background, preference
-icons, and the CoreGraphics text-rendering toggle.
+Still to port to Tiger: full menu-bar pixel-parity verification, HIToolbox
+slider/scrollbar geometry and track phases, clock menu extra, Dock background,
+preference icons, and the CoreGraphics text-rendering toggle.
 
 Remaining polish items and the chronological porting log are in
 [`docs/PORTING-LOG.md`](docs/PORTING-LOG.md).  For a readable explanation of

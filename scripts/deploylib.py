@@ -270,6 +270,24 @@ TARGETS_TIGER = [
         "orig_md5": "ee6435fafa0704c641292ead5007b619",
         "final_md5": "3e08d1a34a58508f1e13d2a1986a7578",
     },
+    {
+        "key": "SearchWidgetNormal1",
+        "name": "MDSearchWidget_Normal-1.tiff",
+        "path": "/System/Library/CoreServices/Search.bundle/Contents/Resources/MDSearchWidget_Normal-1.tiff",
+        "backup": "MDSearchWidget_Normal-1.tiff.tiger-orig",
+        "mode": "644",
+        "orig_md5": "81200a66537bc0cf1c78a3d1b721e844",
+        "final_md5": "b6ae0c5124e88ad8bec6a5a21d1f652d",
+    },
+    {
+        "key": "SearchWidgetNormal6",
+        "name": "MDSearchWidget_Normal-6.tiff",
+        "path": "/System/Library/CoreServices/Search.bundle/Contents/Resources/MDSearchWidget_Normal-6.tiff",
+        "backup": "MDSearchWidget_Normal-6.tiff.tiger-orig",
+        "mode": "644",
+        "orig_md5": "007c102e773d7238b5a8c09e73e8e79b",
+        "final_md5": "846ff219cd3d81b5bcd83ed6083d17f3",
+    },
 ]
 
 PROFILES = {

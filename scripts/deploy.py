@@ -180,6 +180,14 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--tiger", str(orig_dir / "LucidaGrande"),
             "--out", str(stage_dir / "LucidaGrande"),
         ])
+        # Spotlight menu-bar item gets Puma pinstripes instead of Aqua capsule.
+        run_tool([
+            py, str(tools / "build_search_widget_tiger.py"),
+            "--normal1", str(orig_dir / "SearchWidgetNormal1"),
+            "--normal6", str(orig_dir / "SearchWidgetNormal6"),
+            "--out1", str(stage_dir / "SearchWidgetNormal1"),
+            "--out6", str(stage_dir / "SearchWidgetNormal6"),
+        ])
 
     for t in profile["targets"]:
         path = stage_dir / t["key"]

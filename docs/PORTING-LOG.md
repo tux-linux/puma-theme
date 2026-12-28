@@ -631,3 +631,20 @@ Remaining Tiger work:
 - Mail initial setup dialog buttons currently lack the Puma push-button text
   shadow.  Needs checking whether those buttons use a different theme font id
   / HIServices style record than Jaguar's patched records 1..4.
+
+## Tiger Spotlight menu-bar pinstripes
+
+- Tiger's Spotlight status item (Search.bundle) uses 46x22 TIFFs
+  `MDSearchWidget_Normal-1.tiff` (active) and `Normal-6.tiff` (inactive)
+  containing a glossy white Aqua capsule around the Spotlight icon.
+- Added `tools/build_search_widget_tiger.py`: verifies original TIFF MD5s
+  (`81200a66...` / `007c102e...`), preserves the original Spotlight icon
+  pixels, replaces the capsule with Puma's 22 menu-bar pinstripe rows and
+  Puma's rounded top-right corner pixels, and writes replacement TIFFs
+  (final MD5s `b6ae0c5124e88ad8bec6a5a21d1f652d` and
+  `846ff219cd3d81b5bcd83ed6083d17f3`).
+- Added both TIFFs as Tiger target files in `scripts/deploylib.py` and
+  invoked the builder in `scripts/deploy.py`; deploy/revert backup and MD5
+  verification handle them like other targets.
+- Verified on Tiger after full deploy + reboot: Spotlight icon remains, sits
+  directly on Puma pinstripes, and the glossy Aqua capsule is gone.
