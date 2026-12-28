@@ -782,3 +782,34 @@ Remaining Tiger work:
   reboot and MD5 checks.  Remaining Tiger gap: small glyph rasterization is
   still slightly heavier than Puma 10.1 (Tiger CoreGraphics/ATS hinting);
   shadow, position, corner, lines and clock now match.
+
+## Fresh Tiger VM (192.168.64.4) rebase and revert ATS fix
+
+- The previous Tiger VM was replaced by a brand-new 10.4.11 (8S165) install.
+  Before any changes, its files were backed up on the guest to
+  `/var/backups/*.tiger-orig` (plus `CoreGraphics.tiger-orig`,
+  `libCGATS.A.dylib.tiger-orig`, `libRIP.A.dylib.tiger-orig` and
+  `Clock.menu.tiger-orig.tar`) and fetched locally to
+  `work/tiger-original-fresh-64.4/` (ignored by git).
+- Fresh-install binaries differ from the previous VM's pristine copies only
+  in prebinding stub displacements (24 bytes in HIToolbox, 36 in
+  HIServices, 21 in CoreGraphics, 12 in libCGATS; code identical, segment
+  VAs unchanged), so all patch offsets/VAs remain valid.  The previously
+  reconstructed libCGATS prologue was also validated: it is byte-identical
+  to the fresh pristine file outside those prebinding bytes.
+- Tiger MD5 constants rebased to this VM: HIToolbox orig
+  `8706f99eae369d53192ca61368e5ba71`, patched
+  `b6d2c303d37c723997c7a77c900ff802`; HIServices (unpatched)
+  `9cda9be142e6d52718a81555adc5fe78`.  Extras.rsrc, LucidaGrande.dfont,
+  SearchWidget TIFFs and Clock.menu originals are unchanged.
+- Bug found by pixel comparison: `revert.py` restored `LucidaGrande.dfont`
+  but did not clear the Tiger ATS caches (deploy does).  ATS kept the
+  database built for the deployed Puma font, Lucida Grande stopped
+  resolving (CG probe advance 0.0), and the whole system fell back to
+  Helvetica (menu `File` moved x=119 -> 122, `Window` x=304 -> 311).
+  Fixed by clearing `/Library/Caches/com.apple.ATS/*/{*.fcache,fonts.db,
+  annex.db,annex_aux}` in `make_revert_script`, mirroring deploy.
+- Verified: manual ATS clear + reboot restores Lucida Grande (advance
+  150.1982 vs Helvetica 141.6035); full deploy -> fixed revert cycle then
+  gives a menu bar pixel-identical (diff 0) to the manual-clear native
+  state, with the original font MD5 `ee6435fa...` installed.

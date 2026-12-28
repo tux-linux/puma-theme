@@ -309,8 +309,8 @@ TARGETS_TIGER = [
         "path": "/System/Library/Frameworks/Carbon.framework/Versions/A/Frameworks/HIToolbox.framework/Versions/A/HIToolbox",
         "backup": "HIToolbox.tiger-orig",
         "mode": "755",
-        "orig_md5": "196fcf4cc4d1b523695ac03835267748",
-        "final_md5": "e886b595c80f714b5e602881c58c6747",
+        "orig_md5": "8706f99eae369d53192ca61368e5ba71",
+        "final_md5": "b6d2c303d37c723997c7a77c900ff802",
     },
     {
         "key": "Extras",
@@ -327,8 +327,8 @@ TARGETS_TIGER = [
         "path": "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/HIServices",
         "backup": "HIServices.tiger-orig",
         "mode": "755",
-        "orig_md5": "66e2293769351eef2f51bc4fd517bbaf",
-        "final_md5": "66e2293769351eef2f51bc4fd517bbaf",
+        "orig_md5": "9cda9be142e6d52718a81555adc5fe78",
+        "final_md5": "9cda9be142e6d52718a81555adc5fe78",
     },
     {
         "key": "LucidaGrande",

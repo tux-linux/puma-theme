@@ -107,6 +107,19 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"C='{cache}'",
             "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
         ]
+    # Tiger ATS font cache invalidation (ignore absent paths on Jaguar).
+    # Without this, ATS keeps the database built for the deployed Puma
+    # font; the restored LucidaGrande.dfont (cp -p keeps its 2005 mtime)
+    # then fails to resolve and the system falls back to Helvetica.
+    lines += [
+        "for C in /Library/Caches/com.apple.ATS/*/*.fcache "
+        "/Library/Caches/com.apple.ATS/*/fonts.db "
+        "/Library/Caches/com.apple.ATS/*/annex.db "
+        "/Library/Caches/com.apple.ATS/*/annex_aux; do",
+        "  [ -f \"$C\" ] || continue",
+        "  rm -f \"$C\"",
+        "done",
+    ]
     # Restore the original preference-pane cache if one was backed up.
     lines += [
         "for C in /Users/*/Library/Caches/com.apple.preferencepanes.cache "
