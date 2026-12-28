@@ -112,6 +112,7 @@ swapped in.
 - `scripts/` — Puma fetcher, deploy/revert helpers, Carbon test UI
 - `docs/PORTING-LOG.md` — running engineering log
 - `docs/THEMING-GUIDE.md` — readable guide to the theming/patching approach
+- `TODO.md` — tracked follow-up items
 
 ---
 
