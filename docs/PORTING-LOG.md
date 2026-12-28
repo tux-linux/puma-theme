@@ -733,3 +733,52 @@ Remaining Tiger work:
   - `scripts/revert.py jaguar ...` full revert/reboot restored original MD5s
     (including AppKit `e374e821...`), then deploy restored the final theme.
 - Both tracked Jaguar follow-ups in `TODO.md` are now complete.
+
+## Tiger menu bar corner, lines, shadows and clock
+
+- Root menu caps: Tiger's `pxm#2028` is 16x22 and HIToolbox uses the outer
+  8 px from each side; Puma's is 12x22 with 6 px rounded corners.  Direct
+  substitution left a glossy bright pixel at row 0 col 6/7.  Building a
+  16x22 symmetric image from Puma's first 6 columns + 2 columns of Puma
+  `pxm#2029` fill, and 2 fill columns + Puma's last 6 columns, makes the
+  top-left and top-right corners pixel-identical to Puma (corner diff 0).
+- Vertical lines between menu labels came from `_HIThemeDrawMenuTitleInternal`
+  (0x932cb298) calling `__ThemeImageDraw` (0x932cb3d0, image ID 79/80) for
+  each title over the already-painted full menu-bar pinstripes.  Replacing the
+  call with `li r21,0; nop; nop` removes the lines without altering the
+  pinstripes or selected-menu highlight.
+- Text shadows: Tiger's HIServices style table returns no CGStyle for the
+  menu-title font records, and forcing a CGStyle for the bold application
+  name (font 101) made its text disappear entirely.  Instead,
+  `tools/patch_hitoolbox_tiger.py` places a PIC PPC cave in HIToolbox Mach-O
+  header padding at 0x93294200 and redirects
+  `HIMenuBarView::DrawTextTitle`'s setup (0x932cb75c) into it.  The cave
+  clears any theme CGStyle with `CGContextSetStyle(ctx, NULL)`, sets
+  `CGContextSetShadow(ctx, CGSizeMake(0.5, -1.0), 1.5)` (Quartz default
+  black/0.333; Tiger's menu-bar context is y-flipped so -1 is downward),
+  calls `HIThemeDrawTextBox`, then clears the shadow with
+  `CGContextSetShadowWithColor(ctx, {0,0}, 0, NULL)` before returning to the
+  original epilogue (0x932cb774).  This gives every menu title, including
+  the bold application name, Puma's soft drop shadow without affecting the
+  background or subsequent titles.  CoreGraphics and libCGATS are left
+  pristine; HIServices is restored to its original MD5.
+- `CGSize` is passed in GPRs r4/r5 (float bit patterns) to
+  `CGContextSetShadow`/`CGContextSetShadowWithColor` on PPC, with the blur
+  in f1 and colour in r7; passing the offset in f1/f2 silently produced no
+  shadow.  The cave preserves all caller nonvolatile registers (notably r25
+  in `DrawSelf`), restores its own 0x60-byte frame, and calls the bound
+  `CGContextSetStyle` PIC stub so runtime CoreGraphics slide is handled.
+- Clock: Puma's `Clock.menu` binary and resources work on Tiger with the
+  same `MBCView`/`AppleClockExtra` -> `PBCView`/`WorkspaceMenu` renames used
+  for Jaguar (`tools/patch_clock_bundle.py`); Tiger's SystemUIServer
+  whitelists `WorkspaceMenu`.  Added `CLOCK_BUNDLE_TIGER` to the Tiger
+  profile, verified the Puma date/clock shadow on the menu bar.
+- Final Tiger profile MD5s: HIToolbox `e886b595c80f714b5e602881c58c6747`
+  (orig `196fcf4cc4d1b523695ac03835267748`), Extras.rsrc
+  `e5c102a36da878c3fdd5bed927215aac`, HIServices
+  `66e2293769351eef2f51bc4fd517bbaf` (unpatched), Clock binary
+  `6e892ed59ec7b24f9a38afa87392d60f`.
+- Verified full `deploy.py tiger ...` and `revert.py tiger ...` cycles with
+  reboot and MD5 checks.  Remaining Tiger gap: small glyph rasterization is
+  still slightly heavier than Puma 10.1 (Tiger CoreGraphics/ATS hinting);
+  shadow, position, corner, lines and clock now match.

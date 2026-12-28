@@ -27,6 +27,8 @@ import os
 import re
 import sys
 
+from PIL import Image
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
@@ -190,6 +192,26 @@ def build(puma_path: str, tiger_path: str, out_path: str) -> str:
         changed.append((PXM, rid))
         controls += 1
     notes.append(f"control resources merged: {controls}")
+
+    # Tiger's root menu caps are 16x22 and HIToolbox uses the outer 8 px on
+    # each side.  Puma's caps are 12x22 with 6 px corners, so build a 16x22
+    # symmetric caps image from Puma's 6 px corners and 2 px of Puma's menu
+    # fill on each side.  This removes Tiger's glossy top-left corner while
+    # keeping the exact Puma corner pixels.
+    puma_caps, _ = pxm.decode(source.get_data(PXM, 2028))
+    puma_fill, _ = pxm.decode(source.get_data(PXM, 2029))
+    cap, fill = puma_caps[0], puma_fill[0]
+    root_caps = Image.new("RGBA", (16, 22))
+    root_caps.paste(cap.crop((0, 0, 6, 22)), (0, 0))
+    root_caps.paste(fill.crop((0, 0, 2, 22)), (6, 0))
+    root_caps.paste(fill.crop((0, 0, 2, 22)), (8, 0))
+    root_caps.paste(cap.crop((6, 0, 12, 22)), (10, 0))
+    _, tiger_masks = pxm.decode(stock.get_data(PXM, 2028))
+    base.set_data(
+        PXM, 2028, pxm.encode(stock.get_data(PXM, 2028), [root_caps], tiger_masks)
+    )
+    changed.append((PXM, 2028))
+    notes.append("root menu caps rebuilt from Puma corners/fill (16x22)")
 
     bad = verify_untouched(stock, base, changed)
     if bad:

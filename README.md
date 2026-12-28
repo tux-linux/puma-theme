@@ -37,17 +37,24 @@ Working patches cover:
 Working patches cover:
 
 - Tiger-specific Puma `Extras.rsrc` merge: titlebar/endcap remaps, live
-  large/small window buttons, and matching control resources
-- Tiger `HIServices` text-shadow style table
+  large/small window buttons, matching control resources, and 16x22 symmetric
+  Puma root-menu caps (exact Puma rounded corners, no Tiger glossy bit)
+- Tiger `HIToolbox` menu-bar patch: skips the per-title background tile that
+  caused vertical lines between menu labels, and draws Puma's soft drop shadow
+  around every title (including the bold application name) via a scoped
+  CoreGraphics shadow cave
 - Puma's `LucidaGrande.dfont` sfnt resources with Tiger `OS/2`/`gasp` tables
   injected so Tiger ATS accepts the Puma font instead of falling back to
   Helvetica
 - Puma pinstripes under Tiger's Spotlight menu-bar item (replacing the glossy
   Aqua `MDSearchWidget_Normal-1/-6.tiff` capsule with the Puma menu-bar rows
   while preserving the Spotlight icon)
+- Puma `Clock.menu` (with class-name compatibility edits) for the menu-bar
+  date/clock and its soft shadow
 
-Still to port to Tiger: full menu-bar pixel-parity verification, HIToolbox
-slider/scrollbar geometry and track phases, clock menu extra, Dock background,
+Still to port to Tiger: full menu-bar glyph-rasterization parity (Tiger
+CoreGraphics/ATS still renders small text slightly heavier than Puma 10.1),
+HIToolbox slider/scrollbar geometry and track phases, Dock background,
 preference icons, and the CoreGraphics text-rendering toggle.
 
 Remaining polish items and the chronological porting log are in

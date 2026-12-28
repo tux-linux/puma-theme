@@ -281,7 +281,37 @@ TARGETS_JAGUAR = [
     },
 ]
 
+# Puma Clock.menu also runs on Tiger with the same class-name compatibility
+# edits used for Jaguar.  Tiger's original bundle has no MacOS/Clock binary
+# and ships extra WindowClock resources, which the backup tar preserves.
+CLOCK_BUNDLE_TIGER = {
+    "key": "ClockMenu",
+    "name": "Clock.menu",
+    "path": "/System/Library/CoreServices/Menu Extras/Clock.menu",
+    "backup": "Clock.menu.tiger-orig.tar",
+    "executable": "Contents/MacOS/Clock",
+    "orig_absent": ["Contents/MacOS/Clock", "Contents/PkgInfo"],
+    "orig_files": {
+        "Contents/Info.plist": "394d32466bd7e0738b491c956d06209b",
+        "Contents/version.plist": "fd2c312e01731a1b488791132aaf4743",
+        "Contents/Resources/Clock_Base.tif": "bbdc1e10434b3195aaaed79d803261c1",
+        "Contents/Resources/Clock_BaseWhite.tif": "92857c6dc9ee908b41dcc0d3c293ae96",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "f7f540a8ed3a21cb29827bf739d190e5",
+        "Contents/Resources/English.lproj/Localizable.strings": "67639fa070806f267d0f611a409c1610",
+    },
+    "final_files": CLOCK_BUNDLE["final_files"],
+}
+
 TARGETS_TIGER = [
+    {
+        "key": "HIToolbox",
+        "name": "HIToolbox",
+        "path": "/System/Library/Frameworks/Carbon.framework/Versions/A/Frameworks/HIToolbox.framework/Versions/A/HIToolbox",
+        "backup": "HIToolbox.tiger-orig",
+        "mode": "755",
+        "orig_md5": "196fcf4cc4d1b523695ac03835267748",
+        "final_md5": "e886b595c80f714b5e602881c58c6747",
+    },
     {
         "key": "Extras",
         "name": "Extras.rsrc",
@@ -289,7 +319,7 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        "final_md5": "b4da14399474b7e4c5a1fb8d2ec63818",
+        "final_md5": "e5c102a36da878c3fdd5bed927215aac",
     },
     {
         "key": "HIServices",
@@ -298,7 +328,7 @@ TARGETS_TIGER = [
         "backup": "HIServices.tiger-orig",
         "mode": "755",
         "orig_md5": "66e2293769351eef2f51bc4fd517bbaf",
-        "final_md5": "19a7694df468b9e05e5b51e6e2c018fd",
+        "final_md5": "66e2293769351eef2f51bc4fd517bbaf",
     },
     {
         "key": "LucidaGrande",
@@ -352,9 +382,9 @@ PROFILES = {
         "key": "tiger",
         "name": "Tiger 10.4",
         "targets": TARGETS_TIGER,
-        "bundles": [],
+        "bundles": [CLOCK_BUNDLE_TIGER],
         "fetch_bundles": [],
-        "required_assets": ["PUMA_EXTRAS", "PUMA_FONT"],
+        "required_assets": ["PUMA_EXTRAS", "PUMA_FONT", "PUMA_CLOCK_BUNDLE"],
         "font_rendering_patch": False,
     },
 }

@@ -14,3 +14,16 @@
   preferences) lost their text shadow.  `tools/patch_appkit_jaguar.py`
   restores the Puma Ka=0.6 shadow style for all `NSButtonCell` title draws.
   Verified against Puma's Mail dialog and AquaTerm preferences on Jaguar.
+
+- [x] **Tiger menu bar chrome and shadows:** `tools/build_extras_tiger.py`
+  now builds Tiger's 16x22 `pxm#2028` Root Menu Caps from Puma's 6 px corners
+  plus 2 px of Puma Root Menu Fill on each side (pixel-identical to Puma's
+  rounded corner).  `tools/patch_hitoolbox_tiger.py` skips the per-title
+  background tile that caused vertical lines between labels and wraps
+  `HIMenuBarView::DrawTextTitle`'s `HIThemeDrawTextBox` call with a scoped
+  `CGContextSetShadow` so every title, including the bold application name,
+  gets Puma's soft gray shadow.  Tiger `HIServices` stays pristine.
+
+- [x] **Tiger menu-bar clock:** Puma's `Clock.menu` runs on Tiger using
+  `tools/patch_clock_bundle.py` (deployed as `CLOCK_BUNDLE_TIGER`), matching
+  Puma's date/clock text and shadow.

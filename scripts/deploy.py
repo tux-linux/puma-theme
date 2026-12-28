@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
     CLOCK_BUNDLE,
+    CLOCK_BUNDLE_TIGER,
     DOCK_BUNDLE,
     PUMA_CLOCK_MD5,
     PUMA_EXTRAS_MD5,
@@ -177,10 +178,14 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
     elif target == "tiger":
         puma_extras = Path(cfg.get("PUMA_EXTRAS", ""))
         puma_font = Path(cfg.get("PUMA_FONT", ""))
+        puma_clock = Path(cfg.get("PUMA_CLOCK_BUNDLE", ""))
         if md5_file(puma_extras) != PUMA_EXTRAS_MD5:
             raise SystemExit(f"Unexpected Puma Extras.rsrc MD5 for {puma_extras}")
         if md5_file(puma_font) != PUMA_FONT_MD5:
             raise SystemExit(f"Unexpected Puma LucidaGrande.dfont MD5 for {puma_font}")
+        clock_bin = puma_clock / "Contents" / "MacOS" / "Clock"
+        if not clock_bin.is_file() or md5_file(clock_bin) != PUMA_CLOCK_MD5:
+            raise SystemExit(f"Unexpected Puma Clock binary MD5 for {clock_bin}")
         # Extras.rsrc with Tiger-specific chrome/control remaps.
         run_tool([
             py, str(tools / "build_extras_tiger.py"),
@@ -188,11 +193,14 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--tiger", str(orig_dir / "Extras"),
             "--out", str(stage_dir / "Extras"),
         ])
-        # Tiger text-shadow style table.
+        # Tiger keeps HIServices pristine; menu shadows come from the
+        # scoped HIToolbox cave (which also covers the bold application name).
+        shutil.copyfile(orig_dir / "HIServices", stage_dir / "HIServices")
+        # Menu-bar chrome, per-title lines and scoped text shadow.
         run_tool([
-            py, str(tools / "patch_text_shadows_tiger.py"),
-            "--input", str(orig_dir / "HIServices"),
-            "--output", str(stage_dir / "HIServices"),
+            py, str(tools / "patch_hitoolbox_tiger.py"),
+            "--input", str(orig_dir / "HIToolbox"),
+            "--output", str(stage_dir / "HIToolbox"),
         ])
         # Puma font outlines with OS/2 + gasp tables so Tiger ATS accepts it.
         run_tool([
@@ -209,6 +217,18 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--out1", str(stage_dir / "SearchWidgetNormal1"),
             "--out6", str(stage_dir / "SearchWidgetNormal6"),
         ])
+        # Puma Clock.menu with class-name compatibility edits for Tiger.
+        run_tool([
+            py, str(tools / "patch_clock_bundle.py"),
+            "--input", str(puma_clock),
+            "--output", str(stage_dir / CLOCK_BUNDLE_TIGER["key"]),
+        ])
+        for rel, expected in CLOCK_BUNDLE_TIGER["final_files"].items():
+            got = md5_file(stage_dir / CLOCK_BUNDLE_TIGER["key"] / rel)
+            if got != expected:
+                raise SystemExit(
+                    f"Built Clock.menu/{rel} has MD5 {got}, expected {expected}"
+                )
 
     for t in profile["targets"]:
         path = stage_dir / t["key"]
