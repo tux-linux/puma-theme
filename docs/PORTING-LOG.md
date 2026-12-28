@@ -534,3 +534,80 @@ width/position) and further small pattern detail; left as polish.
   (installed pristine CoreGraphics MD5 confirmed), and full no-font deploy
   with reboot (`Verified installed MD5s`, shadow/font patches still present).
 - Documented the flag in README and added a small AI-assistance credit.
+
+## Tiger 10.4 target added; simple CLI and Puma asset fetcher
+
+Added Mac OS X 10.4.11 (8S165) Tiger VM as a second supported target and
+simplified the host-side workflow to positional arguments (no environment
+variables required):
+
+- `scripts/fetch_puma.py <puma-ip> <ssh-password>` fetches Puma's
+  Extras.rsrc, LucidaGrande.dfont, Clock.menu, Dock PDF patterns and the four
+  preference-pane TIFFs over password SSH (sshpass -e with legacy SSH
+  options), verifies their MD5s, and stores them in ignored `work/puma/`.
+- `scripts/deploy.py <jaguar|tiger> <ip> <ssh-password>` builds, uploads,
+  installs atomically, reboots and verifies target artifacts.  `--no-reboot`
+  and `--no-font-rendering-patch` (Jaguar) are supported; `-` prompts for the
+  password, and `--user`/`--port` default to `nicolas`/22.
+- `scripts/revert.py <jaguar|tiger> <ip> <ssh-password>` restores the target's
+  pristine backups and verifies original MD5s.
+- `scripts/deploylib.py` now has generic `TARGET_*` connection settings,
+  per-target profiles, Puma asset paths defaulting under `work/puma/`,
+  generic file/bundle install/upload/verify helpers, and direct SSH via
+  sshpass.  Legacy `JAGUAR_*` config keys are only read as fallbacks.
+
+Tiger originals fetched for analysis/build:
+- Extras.rsrc MD5 `4add805b0aafccfb0585b3c0019175ae`
+- HIServices MD5 `66e2293769351eef2f51bc4fd517bbaf`
+- LucidaGrande.dfont MD5 `ee6435fafa0704c641292ead5007b619`
+- HIToolbox MD5 `196fcf4cc4d1b523695ac03835267748`
+- CoreGraphics MD5 `969da2ca8eaabaddc3f0542e4bd07296`
+- Dock binary MD5 `efc65a85f226b722df9b6c6eb43b7991`
+
+Tiger Puma artwork merge (`tools/build_extras_tiger.py`):
+- Based on the earlier Tiger 10.4 Puma Chrome investigation: titlebars
+  2004/2005/2267/2210/2216/2217 transplanted, 9 live large window buttons
+  (4690/4700/4710 and Graphite 13176-13181) remapped from Puma legacy
+  buttons with 19x19 -> 17x17 crop and state maps, 18 small/smallest window
+  buttons remapped, and 504 matching control resources merged (Aqua push
+  buttons 4 -> 5 states).
+- 545 pxm# resources changed total; final Tiger Extras.rsrc MD5
+  `b4da14399474b7e4c5a1fb8d2ec63818`.
+
+Tiger text shadows (`tools/patch_text_shadows_tiger.py`):
+- Same style table offsets as earlier Tiger work but current binary MD5
+  differs; records 1/3/4 filled from record 7 template with Puma outsets
+  (1,2,4,2)/(1,2,3,2), mask 7, style types 2/1; type-2 RGBA set to black/0.85
+  and type-1 alpha code patched to 0x3c003f19.
+- Final Tiger HIServices MD5 `19a7694df468b9e05e5b51e6e2c018fd`.
+
+Tiger Puma font fix (`tools/build_puma_font_tiger.py`):
+- Copying Puma's LucidaGrande.dfont directly made Tiger ATS report
+  `ATSFontGetGlyphCount returned 0; FOCountGlyphs returned 258`, and the UI
+  fell back to Helvetica.
+- Puma's dfont sfnt resources lack `OS/2` and `gasp` tables that Tiger's font
+  engine requires; Tiger's font has them.  The tool extracts Puma's regular
+  and bold sfnt resources, injects Tiger's `OS/2`/`gasp` tables, recalculates
+  sfnt checksums/head checksum adjustment, and writes a new dfont preserving
+  Puma's glyph outlines, hinting, metrics, FOND and AAT tables.
+- Final Tiger LucidaGrande.dfont MD5 `3e08d1a34a58508f1e13d2a1986a7578`;
+  after reboot `ATSFontGetGlyphCount` returns 1286 and no new glyph-count
+  mismatch messages appear in system.log.
+
+Tiger deployment verification:
+- `deploy.py tiger <ip> a --port <port> --no-reboot` -> DEPLOY_OK.
+- Full `deploy.py tiger ...` with reboot -> final MD5s verified.
+- `revert.py tiger ... --no-reboot` restored originals, then deploy restored
+  final state.
+- New scripts also verified on Jaguar: `deploy.py jaguar ... --no-reboot`,
+  `revert.py jaguar ... --no-reboot`, and deploy again all succeeded.
+- Note: the local Tiger VM is behind user-mode NAT for this session, so a
+  temporary local tunnel was used for testing; default scripts assume normal
+  SSH-reachable local-network hosts as requested.
+
+Remaining Tiger work:
+- Menu bar must be pixel-identical to Puma, except the Spotlight slot should
+  show Puma pinstripes underneath rather than Tiger's glossy Aqua bar.
+- Port HIToolbox slider/scrollbar geometry and track frame/phase patches.
+- Port Clock.menu shadow compatibility, Dock background, preference icons,
+  and evaluate the CoreGraphics font-rendering patch on Tiger.

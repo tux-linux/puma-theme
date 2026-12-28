@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Build a Tiger (10.4) Extras.rsrc with Puma (10.1) artwork.
+
+Tiger's live UI uses a different set of pxm# slots than Jaguar for window
+chrome and controls (for example live large window buttons are 4690/4700/4710
+and titlebars gained extra states).  This builder merges Puma artwork into
+Tiger's Extras.rsrc using the Tiger-specific remaps validated in the earlier
+Tiger 10.4 Puma theme investigation:
+
+  * window titlebar/endcap states transplanted or copied directly;
+  * Tiger live large/small/smallest window buttons remapped from Puma's
+    legacy button resources with the appropriate crop/state maps;
+  * matching control artwork (checkboxes, radios, buttons, sliders, tabs,
+    menus, progress bars, backgrounds, ...) copied when geometry and state
+    count match, with Aqua push buttons remapped from 4 to 5 states.
+
+Every non-pxm# resource is verified unchanged.
+
+Usage:
+  python3 tools/build_extras_tiger.py --puma PUMA/Extras.rsrc \
+      --tiger TIGER/Extras.rsrc --out Extras.rsrc [--report report.txt]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import pxm  # noqa: E402
+from rsrc import Rsrc  # noqa: E402
+
+PXM = b"pxm#"
+TIGER_EXTRAS_MD5 = "4add805b0aafccfb0585b3c0019175ae"
+PUMA_EXTRAS_MD5 = "c8c7af59769b52fd976a246a87e26fe1"
+
+TITLEBARS = (2004, 2005, 2267, 2210, 2216, 2217)
+DIRECT = (2202, 2203, 2025, 2026, 2027, 2375, 2770, 2780)
+
+LARGE_BUTTONS = {
+    4690: 200, 4700: 210, 4710: 220,
+    13176: 10182, 13178: 10183, 13180: 10184,
+    13177: 10161, 13179: 10171, 13181: 10181,
+}
+BUTTON_EXTRA = {
+    (12, 9): [8, 5, 8],
+    (7, 6): [5],
+}
+BUTTON_CROP = (2, 1, 17, 17)
+
+SMALL_BUTTONS = {
+    201: 201, 211: 211, 221: 221,
+    10191: 201, 10201: 211, 10211: 221,
+    10212: 201, 10213: 211, 10214: 221,
+}
+SMALLEST_BUTTONS = {
+    2204: 2204, 2205: 2205, 2206: 2206,
+    10361: 10361, 10381: 10381,
+    13071: 13071, 13072: 13072, 13073: 13073, 13074: 13074,
+}
+EXTRA_LAST = [4]
+
+CONTROL_RE = re.compile(
+    r"checkbox|radio|push button|popup button|slider|tab|progress|menu|"
+    r"list|arrow button|bevel|stepper|grabber|dial|text field|edit text|"
+    r"frame|scroll|placard|background",
+    re.I,
+)
+PUSH_EXTRA = [3]
+
+
+def md5_bytes(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.md5(data).hexdigest()
+
+
+def verify_untouched(before: Rsrc, after: Rsrc, changed) -> list:
+    changed_set = set(changed)
+    bad = []
+    for rtype in before.types:
+        if rtype == PXM:
+            continue
+        for ref in before.refs[rtype]:
+            if (rtype, ref.id) in changed_set:
+                continue
+            other = after.find(rtype, ref.id)
+            if other is None or other.data != ref.data:
+                bad.append((rtype, ref.id))
+    return bad
+
+
+def build(puma_path: str, tiger_path: str, out_path: str) -> str:
+    source = Rsrc.load(puma_path)
+    base = Rsrc.load(tiger_path)
+    stock = Rsrc.load(tiger_path)
+
+    got_puma = md5_bytes(open(puma_path, "rb").read())
+    got_tiger = md5_bytes(open(tiger_path, "rb").read())
+    if got_puma != PUMA_EXTRAS_MD5:
+        raise SystemExit(
+            f"Unexpected Puma Extras.rsrc MD5 {got_puma} (expected {PUMA_EXTRAS_MD5})"
+        )
+    if got_tiger != TIGER_EXTRAS_MD5:
+        raise SystemExit(
+            f"Unexpected Tiger Extras.rsrc MD5 {got_tiger} (expected {TIGER_EXTRAS_MD5})"
+        )
+
+    changed: list[tuple[bytes, int]] = []
+    notes: list[str] = []
+
+    for rid in TITLEBARS:
+        data = pxm.transplant(
+            base.get_data(PXM, rid), source.get_data(PXM, rid)
+        )
+        base.set_data(PXM, rid, data)
+        changed.append((PXM, rid))
+    notes.append(f"titlebars transplanted/copied: {len(TITLEBARS)}")
+
+    for rid in DIRECT:
+        base.set_data(PXM, rid, source.get_data(PXM, rid))
+        changed.append((PXM, rid))
+
+    for rid, src_id in LARGE_BUTTONS.items():
+        base_data = base.get_data(PXM, rid)
+        source_data = source.get_data(PXM, src_id)
+        key = (
+            pxm.header(base_data)["count"],
+            pxm.header(source_data)["count"],
+        )
+        data = pxm.remap_button(
+            base_data,
+            source_data,
+            crop=BUTTON_CROP,
+            extra_states=BUTTON_EXTRA[key],
+        )
+        base.set_data(PXM, rid, data)
+        changed.append((PXM, rid))
+    notes.append(f"live large window buttons remapped: {len(LARGE_BUTTONS)}")
+
+    for mapping in (SMALL_BUTTONS, SMALLEST_BUTTONS):
+        for rid, src_id in mapping.items():
+            base_data = base.get_data(PXM, rid)
+            source_data = source.get_data(PXM, src_id)
+            data = pxm.remap_button(
+                base_data, source_data, extra_states=EXTRA_LAST
+            )
+            base.set_data(PXM, rid, data)
+            changed.append((PXM, rid))
+    notes.append(
+        "small/smallest window buttons remapped: "
+        f"{len(SMALL_BUTTONS) + len(SMALLEST_BUTTONS)}"
+    )
+
+    customised = {rid for rtype, rid in changed if rtype == PXM}
+    controls = 0
+    for ref in source.refs.get(PXM, []):
+        rid = ref.id
+        if rid in customised:
+            continue
+        target = base.find(PXM, rid)
+        if target is None:
+            continue
+        name_src = source.name_of(ref)
+        name_dst = base.name_of(target)
+        if name_src != name_dst:
+            continue
+        hs = pxm.header(ref.data)
+        hb = pxm.header(target.data)
+        same_shape = (hb["w"], hb["h"], hb["count"]) == (
+            hs["w"], hs["h"], hs["count"]
+        )
+        if same_shape and CONTROL_RE.search(name_src):
+            data = ref.data
+        elif (
+            name_src.lower().startswith("push button")
+            and (hs["w"], hs["h"]) == (hb["w"], hb["h"])
+            and hs["count"] == 4
+            and hb["count"] == 5
+        ):
+            data = pxm.remap_button(
+                target.data, ref.data, extra_states=PUSH_EXTRA
+            )
+        else:
+            continue
+        base.set_data(PXM, rid, data)
+        changed.append((PXM, rid))
+        controls += 1
+    notes.append(f"control resources merged: {controls}")
+
+    bad = verify_untouched(stock, base, changed)
+    if bad:
+        raise SystemExit(f"unrequested resources changed: {bad[:10]!r}")
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "wb") as fh:
+        fh.write(base.to_bytes())
+
+    lines = [
+        f"Puma source: {puma_path}",
+        f"Tiger base:  {tiger_path}",
+        f"Output:      {out_path} ({os.path.getsize(out_path)} bytes)",
+        f"pxm# changed: {len(changed)}",
+        *[f"  {line}" for line in notes],
+    ]
+    text = "\n".join(lines)
+    print(text)
+    return text
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--puma",
+        required=True,
+        metavar="PATH",
+        help="pristine Puma 10.1 Extras.rsrc (artwork source)",
+    )
+    ap.add_argument(
+        "--tiger",
+        required=True,
+        metavar="PATH",
+        help="pristine Tiger 10.4.11 Extras.rsrc (base resource file)",
+    )
+    ap.add_argument(
+        "--out",
+        required=True,
+        metavar="PATH",
+        help="output path for the merged Tiger-compatible Extras.rsrc",
+    )
+    ap.add_argument(
+        "--report",
+        metavar="PATH",
+        help="optional path to write the merge report",
+    )
+    args = ap.parse_args()
+    text = build(args.puma, args.tiger, args.out)
+    if args.report:
+        with open(args.report, "w") as fh:
+            fh.write(text + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

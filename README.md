@@ -1,7 +1,8 @@
 # Puma-on-Jaguar
 
 Bring the Mac OS X 10.1 **Puma** Aqua appearance to Mac OS X 10.2
-**Jaguar**, while keeping Jaguar's Quartz Extreme accelerated graphics.
+**Jaguar** and 10.4 **Tiger**, while keeping Quartz Extreme accelerated
+graphics.
 
 The approach is to reuse the original Puma 10.1 system resources and
 binaries (native artwork, colors, fonts, shadows) instead of repainting
@@ -11,11 +12,13 @@ anything by hand.
 
 ## Status
 
-Working patches now cover:
+### Jaguar 10.2
+Working patches cover:
 
 - Puma `pxm#` artwork merged into Jaguar `Extras.rsrc`
 - Puma text-shadow styles in `HIServices`
 - Puma `LucidaGrande.dfont` and unquantized CoreGraphics glyph rendering
+  (can be disabled at deploy time)
 - Puma slider/scrollbar thumb geometry and scrollbar thumb frame/tile phases
   in `HIToolbox`
 - Puma `Clock.menu` (with class-name compatibility edits) for the menu-bar
@@ -25,76 +28,88 @@ Working patches now cover:
 - Puma-style Dock background (Puma's PDF-derived pinstripe/edge patterns
   drawn by a code cave in Jaguar's Dock, keeping Jaguar's Dock features)
 
-Remaining polish items (window title/menu text pixel shifts, small tone
-differences, animated controls validation, menu-bar bottom edge, Dock window
-1 px geometry shift) are tracked in [`docs/PORTING-LOG.md`](docs/PORTING-LOG.md).
+### Tiger 10.4 (in progress)
+Working patches cover:
 
-For a readable explanation of how all of this works — resource forks, binary
-patches, code caves and compatibility shims — see
-[`docs/THEMING-GUIDE.md`](docs/THEMING-GUIDE.md).
+- Tiger-specific Puma `Extras.rsrc` merge: titlebar/endcap remaps, live
+  large/small window buttons, and matching control resources
+- Tiger `HIServices` text-shadow style table
+- Puma's `LucidaGrande.dfont` sfnt resources with Tiger `OS/2`/`gasp` tables
+  injected so Tiger ATS accepts the Puma font instead of falling back to
+  Helvetica
+
+Still to port to Tiger: pixel-identical Puma menu bar (with pinstripes under
+the Spotlight item instead of a glossy Aqua bar), HIToolbox slider/scrollbar
+geometry and track phases, clock menu extra, Dock background, preference
+icons, and the CoreGraphics text-rendering toggle.
+
+Remaining polish items and the chronological porting log are in
+[`docs/PORTING-LOG.md`](docs/PORTING-LOG.md).  For a readable explanation of
+how the theming works — resource forks, binary patches, code caves and
+compatibility shims — see [`docs/THEMING-GUIDE.md`](docs/THEMING-GUIDE.md).
+
+## Fetch Puma assets
+
+Fetch the required Puma 10.1 resources from a running Puma VM into the
+ignored local directory `work/puma/`:
+
+```sh
+python3 scripts/fetch_puma.py <puma-ip> <ssh-password>
+```
+
+Use `-` as the password to prompt securely (`--user` defaults to `nicolas`,
+`--port` to `22`).  The fetcher verifies the Puma Extras.rsrc, font, Clock
+binary, Dock PDF patterns and preference icon MD5s before replacing the local
+assets.  No environment variables are needed.
 
 ## Deploy / revert
 
-Host-side scripts build patched artifacts from pristine Jaguar originals
-and install them atomically on a Jaguar VM, or restore the pristine files:
+Deploy to a Jaguar or Tiger VM whose SSH is reachable on the local network:
 
 ```sh
-python3 scripts/deploy.py       # build, install, reboot, verify
-python3 scripts/deploy.py --no-reboot
-python3 scripts/deploy.py --no-font-rendering-patch
-python3 scripts/revert.py       # restore backups, reboot, verify
+python3 scripts/deploy.py jaguar <jaguar-ip> <ssh-password>   # build, install, reboot, verify
+python3 scripts/deploy.py tiger  <tiger-ip>  <ssh-password>
+python3 scripts/deploy.py tiger  <tiger-ip>  <ssh-password> --no-reboot
+python3 scripts/deploy.py jaguar <jaguar-ip> <ssh-password> --no-font-rendering-patch
+python3 scripts/revert.py tiger  <tiger-ip>  <ssh-password>   # restore backups
 ```
 
-`--no-font-rendering-patch` (or `FONT_RENDERING_PATCH=0`) keeps Jaguar's
-native CoreGraphics glyph rendering instead of applying the Puma
-unquantized-glyph patch.  It only skips the CoreGraphics font-rendering patch;
-Puma's font and the Puma text shadows from `HIServices` are still deployed.
-Use `--font-rendering-patch` to force the patch on if `FONT_RENDERING_PATCH=0`
-is set in the config/environment.
+Options: use `-` for the password to prompt securely; `--user` defaults to
+`nicolas`, `--port` to `22`.  `--no-font-rendering-patch` skips only the
+CoreGraphics glyph-rendering patch on Jaguar (Puma font and HIServices text
+shadows stay deployed).
 
-Every script supports `--help` with its full usage, prerequisites, and
-examples:
+No environment variables are required.  Puma resources are read from the
+fetched `work/puma/` directory by default.  Optional advanced overrides can
+be provided with `--config PATH` or `TARGET_*`/`PUMA_*` settings; see
+`scripts/deploylib.py`.  No VM credentials, addresses, helper scripts, or
+extracted Apple resources are committed.
+
+Every script supports `--help` with full usage and examples:
 
 ```sh
+python3 scripts/fetch_puma.py --help
 python3 scripts/deploy.py --help
 python3 scripts/revert.py --help
-python3 tools/build_extras.py --help
-python3 tools/patch_dock.py --help
+python3 tools/build_extras_tiger.py --help
 ```
 
 The individual tools in `tools/` are deterministic offline builders used by
 `deploy.py`; each explains its expected pristine input MD5s and output path
 when run with `--help`.
 
-Connection settings and local paths live in an **untracked**
-`scripts/vm.local` file (or environment variables); no VM credentials,
-addresses, helper scripts, or extracted Apple resources are committed.  See
-`scripts/deploylib.py` for the recognized settings (`JAGUAR_SSH` or
-`JAGUAR_TARGET`/`JAGUAR_SSH_OPTS`, `JAGUAR_SUDO_PASS`, `PUMA_EXTRAS`,
-`PUMA_FONT`, `PUMA_CLOCK_BUNDLE`, `PUMA_PREF_PANES`,
-`PUMA_DOCK_RESOURCES`).  If `JAGUAR_SSH` is not set, the scripts call `ssh`
-directly; for password auth one can point `JAGUAR_SSH` at a local helper such
-as `sshpass -e ssh ... user@host`.  When `JAGUAR_SUDO_PASS` is configured,
-the scripts also supply it as `SSHPASS` for `sshpass -e` helpers.
-
-Keep local helper scripts and Puma asset copies in ignored paths (for example
-`scripts/*.local` and `work/puma/`) so host `/tmp` cleanup or a host reboot
-does not remove them.  `deploy.py` and `revert.py` validate all required
-connection and Puma-asset settings up front and exit with a clear message
-before running any patch tools or contacting the guest if something is
-missing.
-
-Original Jaguar files are backed up on the guest under `/var/backups/`
-(`*.jaguar-orig`; the Clock.menu and Dock.app bundles are backed up as
-`Clock.menu.jaguar-orig.tar` and `Dock.app.jaguar-orig.tar`).  `revert.py`
-restores them and restores the original font/preference cache names.  System
-files are always installed via a temp file in the same directory followed by
-atomic `mv`; bundles are staged next to their destination and swapped in.
+Original target files are backed up on the guest under `/var/backups/`
+(`*.jaguar-orig` / `*.tiger-orig`; Clock.menu and Dock.app are backed up as
+tar files).  `revert.py` verifies and restores them, restores original font
+and preference cache names, and optionally reboots and verifies pristine
+MD5s.  System files are installed via a temp file in the same directory
+followed by atomic `mv`; bundles are staged next to their destination and
+swapped in.
 
 ## Layout
 
-- `tools/` — resource decoding/merging and native binary patch builders
-- `scripts/` — Carbon test UI, deploy/revert helpers
+- `tools/` — resource decoding/merging and native binary/font patch builders
+- `scripts/` — Puma fetcher, deploy/revert helpers, Carbon test UI
 - `docs/PORTING-LOG.md` — running engineering log
 - `docs/THEMING-GUIDE.md` — readable guide to the theming/patching approach
 
