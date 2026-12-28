@@ -611,3 +611,23 @@ Remaining Tiger work:
 - Port HIToolbox slider/scrollbar geometry and track frame/phase patches.
 - Port Clock.menu shadow compatibility, Dock background, preference icons,
   and evaluate the CoreGraphics font-rendering patch on Tiger.
+
+## User feedback / pending Jaguar polish (not yet fixed)
+
+- Finder still looks like Jaguar rather than Puma:
+  - Puma Finder's toolbar arrow PICTs are in `Finder.app/Contents/Resources/
+    English.lproj/Localized.rsrc` IDs 7600-7609; Jaguar's corresponding PICTs
+    differ, and Jaguar added Forward arrow PICTs 7610-7618.
+  - Puma's `toolbar.plist` has only `BACK, SWCH, sepa, COMP, HOME, FAVS, APPS`
+    (no default `FRWD` or `SRCH` items); Jaguar adds Forward and Search.
+  - Puma's Finder Resources include old-style `.icns` icons (`computer.icns`
+    black monitor, `home.icns`, `favorites.icns`, etc.); Jaguar stores shared
+    icons in `SystemIcons.bundle/Contents/Resources/SystemIcons.rsrc`
+    (`icns` IDs -21675 etc.) and its toolbar Computer icon is the newer blue
+    monitor instead of Puma's black monitor.  Puma's `home.icns` matches
+    SystemIcons -21684 exactly; other toolbar icons need comparison/remap.
+  - Puma `Finder.rsrc` itself differs mainly by Jaguar-added column-view PNG
+    resources/strings; PICT 7700-7703 are byte-identical.
+- Mail initial setup dialog buttons currently lack the Puma push-button text
+  shadow.  Needs checking whether those buttons use a different theme font id
+  / HIServices style record than Jaguar's patched records 1..4.
