@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import struct
 import sys
 
 from PIL import Image
@@ -212,6 +213,44 @@ def build(puma_path: str, tiger_path: str, out_path: str) -> str:
     )
     changed.append((PXM, 2028))
     notes.append("root menu caps rebuilt from Puma corners/fill (16x22)")
+
+    # Menu highlight fills.  Tiger draws selected menu-item and
+    # Apple-title backgrounds from pxm#4340, whose Puma version is
+    # white (Puma highlights via other tiles), which left white
+    # selected text invisible on the popup.  Build the 4340 tile from
+    # Puma's Menu Item Selected Fill (pxm#2063) row gradient sampled
+    # to 8 rows, so stretched highlights keep Puma's row pattern.
+    tiger_4340 = stock.get_data(PXM, 4340)
+    _, masks_4340 = pxm.decode(tiger_4340)
+    src2063, _ = pxm.decode(source.get_data(PXM, 2063))
+    tile2063 = src2063[0].convert("RGBA")
+    blue = Image.new("RGBA", (8, 8))
+    for ty, sy in enumerate((0, 2, 5, 7, 10, 12, 15, 17)):
+        color = tile2063.getpixel((4, sy))
+        for tx in range(8):
+            blue.putpixel((tx, ty), color)
+    base.set_data(PXM, 4340, pxm.encode(tiger_4340, [blue], masks_4340))
+    changed.append((PXM, 4340))
+    notes.append("menu selected fill set to Puma highlight blue (pxm#4340)")
+
+    # Selected-title pill tile: transplant Puma's blue gradient (the
+    # generic control copy skips it: Puma has 2 states, Tiger 1).
+    base.set_data(
+        PXM,
+        2062,
+        pxm.transplant(stock.get_data(PXM, 2062), source.get_data(PXM, 2062)),
+    )
+    changed.append((PXM, 2062))
+    notes.append("menu title selected fill transplanted from Puma (pxm#2062)")
+
+    # Selected-title text brush (plut#386 entry 32: type0 + RGB u16s at
+    # stride 12 from offset 8) -> white, matching Puma's white text on
+    # the blue pill (Tiger's entry is a mid grey for its white pill).
+    plut = bytearray(base.get_data(b"plut", 386))
+    struct.pack_into(">HHH", plut, 8 + 31 * 12 + 2, 0xFFFF, 0xFFFF, 0xFFFF)
+    base.set_data(b"plut", 386, bytes(plut))
+    changed.append((b"plut", 386))
+    notes.append("selected title text brush (plut#386 entry 32) set white")
 
     bad = verify_untouched(stock, base, changed)
     if bad:

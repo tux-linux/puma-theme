@@ -856,3 +856,41 @@ Remaining Tiger work:
   `revert.py tiger ...` -> Lucida Grande resolves again (advance
   150.1982, original font MD5 installed, menu bar pixel-identical to
   the native state) -> redeployed final theme.
+
+## Tiger dropdown menu highlights
+
+- The generic Extras control-copy had replaced pxm#4340 ('Menu
+  Background Selected') with Puma's white tile.  Tiger draws both
+  selected-item and Apple-title backgrounds from that tile, so
+  highlighted items were white text on the pinstripe popup
+  (invisible), and the Apple icon highlight was wrong vs Puma.
+  `build_extras_tiger.py` now builds pxm#4340 from Puma's pxm#2063
+  row gradient sampled to 8 rows (solid base (52,108,190)): item
+  highlight rows now match Puma's (52,108,190)/(44,97,185)/
+  (57,115,193) profile, and the Apple rect matches within a few RGB.
+- Selected text titles used Tiger's white pill (black text from the
+  HIServices/DataEngine brush table in HIToolbox), while Puma draws a
+  blue gradient pill (pxm#2062) with white text.  The per-title tile
+  call in `_HIThemeDrawMenuTitleInternal` (image 79 normal / 80
+  selected) is now gated by a second header-padding cave: draw only
+  for image 80 (tail-call to `__ThemeImageDraw`), return success
+  otherwise.  pxm#2062 is transplanted from Puma (Tiger count 1 takes
+  Puma img0 blue gradient), and plut#386 entry 32 (selected-title
+  text brush) is set white in the merged Extras.  Result: open-title
+  pill samples match Puma within 1 RGB ((57,115,193) top,
+  (55,111,189) vs (55,112,190) mid), white text on blue.
+- Cave2 pitfalls found by Finder crash-loops (recovered from guest
+  backups): bc (PC-relative conditional) range is +-32 KB, too short
+  from header padding to `__ThemeImageDraw` -- use a 26-bit `b` tail
+  call after a local `bne`; and `li r3,0` is 0x38600000, not
+  0x38800000 (r4).
+- Dropdown testing without reboot: `puma-mouse`/`puma-move`/
+  `puma-capture`/`puma-sendkeys` from AquaTeX tools (down at title,
+  keyboard Down or posted down-event at item for hover, up at title
+  to cancel; warp-only hangs during Puma menu tracking, and
+  `puma-move`'s posted up-event ends tracking).
+- Final Tiger MD5s: HIToolbox `81d5fe8fdd343e7d594f364979e7efc0`,
+  Extras.rsrc `66e95ea91d07124f03d43501f1bf6adf`.  Verified full
+  deploy (reboot) -> dropdown/title/Apple/hover pixel checks vs Puma
+  -> revert (reboot, original MD5s, Lucida Grande resolves) ->
+  redeployed.

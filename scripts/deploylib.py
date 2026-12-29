@@ -310,7 +310,7 @@ TARGETS_TIGER = [
         "backup": "HIToolbox.tiger-orig",
         "mode": "755",
         "orig_md5": "8706f99eae369d53192ca61368e5ba71",
-        "final_md5": "7b6a7054b51db1995de74becd965c171",
+        "final_md5": "81d5fe8fdd343e7d594f364979e7efc0",
     },
     {
         "key": "Extras",
@@ -319,7 +319,7 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        "final_md5": "e5c102a36da878c3fdd5bed927215aac",
+        "final_md5": "66e95ea91d07124f03d43501f1bf6adf",
     },
     {
         "key": "HIServices",

@@ -5,9 +5,12 @@ Tiger's menu bar differs from Puma in three ways:
 
 1. ``_HIThemeDrawMenuTitleInternal`` paints a per-title background tile
    (pxm#2029 / pxm#2062) in addition to the full menu-bar pinstripe
-   background, producing faint vertical lines between titles.  Skipping that
-   per-title tile removes the lines while leaving the full pinstripe
-   background and selected-menu highlight intact.
+   background, producing faint vertical lines between titles.  A tiny
+   gate cave now draws that tile only for the selected title (image ID
+   80, pxm#2062 -- Puma's blue gradient pill, transplanted by
+   ``build_extras_tiger.py``) and returns success without drawing for
+   normal titles (image ID 79), removing the lines while restoring
+   Puma's blue selected-title pill.
 
 2. ``HIMenuBarView::DrawTextTitle`` draws every title (including the bold
    application name) through ``HIThemeDrawTextBox`` with no drop shadow.
@@ -41,7 +44,7 @@ import hashlib
 import struct
 
 EXPECTED_MD5 = "8706f99eae369d53192ca61368e5ba71"
-PATCHED_MD5 = "7b6a7054b51db1995de74becd965c171"
+PATCHED_MD5 = "81d5fe8fdd343e7d594f364979e7efc0"
 
 TEXT_BASE = 0x93293000
 CAVE_VA = 0x93294200
@@ -57,7 +60,11 @@ SHADOW_ALPHA = 0.16
 SHADOW_ALPHA_BOLD = 0.34
 BOLD_FONT_ID_MIN = 105  # measured: app name 109, regular titles 100
 
-TITLE_BG_CALL = 0x932CB3D0  # bl __ThemeImageDraw (skip per-title bg)
+TITLE_BG_CALL = 0x932CB3D0  # bl __ThemeImageDraw (per-title bg tile)
+CAVE2_VA = 0x93294400  # selected-tile gate cave in header padding
+CAVE2_FO = CAVE2_VA - TEXT_BASE  # 0x1400
+THEME_IMAGE_DRAW = 0x932CB5C4
+TITLE_BG_RETURN = 0x932CB3D4  # or. r21,r3,r3 after the tile call
 DRAW_TEXT_SETUP = 0x932CB75C  # lwz r3,0xc4(r1) before HIThemeDrawTextBox
 DRAW_TEXT_RETURN = 0x932CB774
 HI_THEME_DRAW_TEXT_BOX = 0x932CBB54
@@ -230,6 +237,22 @@ def cave_code() -> bytes:
     return code
 
 
+def cave2_code() -> bytes:
+    # Gate for __ThemeImageDraw in _HIThemeDrawMenuTitleInternal:
+    # r3 holds the theme image ID (79 normal, 80 selected) on entry and
+    # LR still points at TITLE_BG_RETURN.  Draw only for 80 (tail call
+    # via 26-bit b: the bc range is too short from the header padding);
+    # otherwise return 0 immediately.
+    words = [
+        0x2C030050,  # cmpwi r3,80
+        0x40820008,  # bne skip (+8)
+        _b(CAVE2_VA + 8, THEME_IMAGE_DRAW),
+        0x38600000,  # skip: li r3,0
+        _b(CAVE2_VA + 16, TITLE_BG_RETURN),
+    ]
+    return b"".join(struct.pack(">I", w) for w in words)
+
+
 def patch(data: bytes) -> bytes:
     got = md5_bytes(data)
     if got != EXPECTED_MD5:
@@ -238,19 +261,24 @@ def patch(data: bytes) -> bytes:
             f"(expected {EXPECTED_MD5})"
         )
     code = cave_code()
+    code2 = cave2_code()
     out = bytearray(data)
     if out[CAVE_FO : CAVE_FO + len(code)] != b"\0" * len(code):
         raise SystemExit("HIToolbox header padding cave is not empty")
+    if out[CAVE2_FO : CAVE2_FO + len(code2)] != b"\0" * len(code2):
+        raise SystemExit("HIToolbox header padding cave2 is not empty")
     if out[TITLE_BG_CALL - TEXT_BASE : TITLE_BG_CALL - TEXT_BASE + 4] != b"\x48\x00\x01\xf5":
         raise SystemExit("Unexpected bytes at per-title background call")
     if out[DRAW_TEXT_SETUP - TEXT_BASE : DRAW_TEXT_SETUP - TEXT_BASE + 4] != b"\x80\x61\x00\xc4":
         raise SystemExit("Unexpected bytes at DrawTextTitle setup")
 
     out[CAVE_FO : CAVE_FO + len(code)] = code
+    out[CAVE2_FO : CAVE2_FO + len(code2)] = code2
 
-    # Skip per-title background drawing (li r21,0; nop; nop).
+    # Route the per-title tile draw through the gate cave (draws only
+    # for the selected title); following or./bne stay intact.
     fo = TITLE_BG_CALL - TEXT_BASE
-    out[fo : fo + 12] = struct.pack(">3I", 0x3AA00000, 0x60000000, 0x60000000)
+    out[fo : fo + 4] = struct.pack(">I", _bl(TITLE_BG_CALL, CAVE2_VA))
 
     # Redirect DrawTextTitle setup into the scoped-shadow cave.
     fo = DRAW_TEXT_SETUP - TEXT_BASE
