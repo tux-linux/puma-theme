@@ -304,6 +304,65 @@ CLOCK_BUNDLE_TIGER = {
     "final_files": CLOCK_BUNDLE["final_files"],
 }
 
+# Tiger's Dock.app keeps its executable, but its background drawing calls are
+# redirected to a Puma-style CGPattern painter (see tools/patch_dock_tiger.py,
+# the Tiger counterpart of DOCK_BUNDLE above) and the Puma PDF-derived PNG
+# textures are added.  The whole bundle is backed up as a tar and
+# installed/reverted by directory swap like Clock.
+DOCK_BUNDLE_TIGER = {
+    "key": "Dock",
+    "name": "Dock.app",
+    "path": "/System/Library/CoreServices/Dock.app",
+    "backup": "Dock.app.tiger-orig.tar",
+    "executable": "Contents/MacOS/Dock",
+    "orig_absent": [
+        "Contents/Resources/left.png",
+        "Contents/Resources/middle.png",
+        "Contents/Resources/right.png",
+    ],
+    "orig_files": {
+        "Contents/Info.plist": "2858e44a6af68ed599cc13ddd4f67ada",
+        "Contents/MacOS/Dock": "efc65a85f226b722df9b6c6eb43b7991",
+        "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
+        "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
+        "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
+        "Contents/Resources/English.lproj/default.plist": "5634603de3137ed23437cdb7d9c881c2",
+        "Contents/Resources/English.lproj/DockMenus.plist": "b2e8356bfff081890fa60349102c79c2",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "4ea44bd38925be8f274bc03e6d966730",
+        "Contents/Resources/finder.png": "6844fd626e257c83adea520f714ae757",
+        "Contents/Resources/notfound.png": "20c052a1693df65c278984d03956ef1d",
+        "Contents/Resources/poof.png": "7760262ca69d8c70ace070496b8caf9e",
+        "Contents/Resources/resizecursor.png": "253ded134c316de4238f27a84796ac0c",
+        "Contents/Resources/resizecursorv.png": "374768d67524e914324cb4ead56d6ce8",
+        "Contents/Resources/trashempty.png": "4fbfb3e18c43a974f626e178ac0d19e5",
+        "Contents/Resources/trashfull.png": "87ab80192ed03f1d8b670264df2585ba",
+        "Contents/Resources/url.png": "aaac240140ac228fa79b8607071bfc55",
+        "Contents/version.plist": "0d7a3807f55dad2fbeacffb87bce5cbb",
+    },
+    "final_files": {
+        "Contents/Info.plist": "2858e44a6af68ed599cc13ddd4f67ada",
+        "Contents/MacOS/Dock": "ff81d136ddf78710ff66ad16f9682484",
+        "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
+        "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
+        "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
+        "Contents/Resources/English.lproj/default.plist": "5634603de3137ed23437cdb7d9c881c2",
+        "Contents/Resources/English.lproj/DockMenus.plist": "b2e8356bfff081890fa60349102c79c2",
+        "Contents/Resources/English.lproj/InfoPlist.strings": "4ea44bd38925be8f274bc03e6d966730",
+        "Contents/Resources/finder.png": "6844fd626e257c83adea520f714ae757",
+        "Contents/Resources/left.png": "7557821773042fb4025b68d3a195fef4",
+        "Contents/Resources/middle.png": "62468db88b1b46702a7fd7b2e8a6167c",
+        "Contents/Resources/notfound.png": "20c052a1693df65c278984d03956ef1d",
+        "Contents/Resources/poof.png": "7760262ca69d8c70ace070496b8caf9e",
+        "Contents/Resources/resizecursor.png": "253ded134c316de4238f27a84796ac0c",
+        "Contents/Resources/resizecursorv.png": "374768d67524e914324cb4ead56d6ce8",
+        "Contents/Resources/right.png": "0360b94462cbb660e47b0b30c4011895",
+        "Contents/Resources/trashempty.png": "4fbfb3e18c43a974f626e178ac0d19e5",
+        "Contents/Resources/trashfull.png": "87ab80192ed03f1d8b670264df2585ba",
+        "Contents/Resources/url.png": "aaac240140ac228fa79b8607071bfc55",
+        "Contents/version.plist": "0d7a3807f55dad2fbeacffb87bce5cbb",
+    },
+}
+
 TARGETS_TIGER = [
     {
         "key": "HIToolbox",
@@ -420,8 +479,8 @@ PROFILES = {
         "key": "tiger",
         "name": "Tiger 10.4",
         "targets": TARGETS_TIGER,
-        "bundles": [CLOCK_BUNDLE_TIGER],
-        "fetch_bundles": [],
+        "bundles": [CLOCK_BUNDLE_TIGER, DOCK_BUNDLE_TIGER],
+        "fetch_bundles": [DOCK_BUNDLE_TIGER],
         "required_assets": ["PUMA_EXTRAS", "PUMA_FONT", "PUMA_CLOCK_BUNDLE"],
         "font_rendering_patch": False,
     },

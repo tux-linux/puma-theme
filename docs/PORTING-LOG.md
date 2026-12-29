@@ -1136,3 +1136,31 @@ Remaining Tiger work:
   Tiger's text layout of the transplanted Puma Clock bundle
   (likely justification/space expansion in ATS), not in prefs.
   Left as a known Tiger residual (cosmetic, 6 px); Jaguar exact.
+- Tiger Finder.rsrc PNGs assessed (197 resources: toolbar/sidebar
+  glyphs, view/status icons): the rendered Tiger Finder window
+  already shows flat Puma-style icons via the Extras transplant;
+  remaining PNGs are internal glyphs with no clear 1:1 Puma
+  counterparts (Puma uses .icns files + Localized PICTs, Tiger
+  uses Finder.rsrc PNGs).  No transplant done; visual match is
+  carried by Extras + the .icns file targets above.
+
+## Tiger Dock pinstripes (Puma patterns via code cave)
+
+- Tiger's Dock replaced Puma's translucent pinstriped background
+  with a flat fill (white alpha 0.4 + white edge overlays + black
+  edge shading at 0x12e34/0x130cc/0x1326c in the background draw
+  function).  `tools/patch_dock_tiger.py` mirrors the Jaguar
+  patch: Puma PDF textures rasterized to PNGs, a PPC cave
+  (tools/dock_cave_tiger.c, compiled for Tiger Dock's stubs)
+  injected as a new __PUMA segment at 0xAC000, and the three
+  fill sites redirected (main -> fill_middle, inner overlay ->
+  nop, highlight -> fill_overlay2).  The cave calls
+  CGPatternCreateWithImage directly (identity transform, 8px
+  steps) instead of Jaguar Dock's internal helper.
+- Orig binary MD5 `efc65a85f226b722df9b6c6eb43b7991`, patched
+  `ff81d136ddf78710ff66ad16f9682484`; textures MD5s identical to
+  Jaguar's.  Verified manually on the guest (Dock renders
+  pinstripes, stable) and after a full Tiger revert -> deploy
+  cycle through the new DOCK_BUNDLE_TIGER bundle target.
+  Note: deploy bundle backups are uncompressed tars (`tar -cf`);
+  a gzipped backup breaks guest tar extraction in revert/deploy.

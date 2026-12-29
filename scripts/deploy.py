@@ -239,6 +239,13 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
                 raise SystemExit(
                     f"Built Clock.menu/{rel} has MD5 {got}, expected {expected}"
                 )
+        # Puma-style Dock.app: Puma PDF-derived patterns painted by a PPC cave.
+        run_tool([
+            py, str(tools / "patch_dock_tiger.py"),
+            "--input", str(orig_dir / "Dock"),
+            "--puma-resources", str(Path(cfg.get("PUMA_DOCK_RESOURCES", ""))),
+            "--output", str(stage_dir / "Dock"),
+        ])
 
     for t in profile["targets"]:
         path = stage_dir / t["key"]
