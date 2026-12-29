@@ -331,6 +331,15 @@ TARGETS_TIGER = [
         "final_md5": "9cda9be142e6d52718a81555adc5fe78",
     },
     {
+        "key": "AppKit",
+        "name": "AppKit",
+        "path": "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "backup": "AppKit.tiger-orig",
+        "mode": "755",
+        "orig_md5": "f42a2c8b9b95c79a889ed0469b241552",
+        "final_md5": "5114d8ff6ec45ce8447dad15d16a8a95",
+    },
+    {
         "key": "LucidaGrande",
         "name": "LucidaGrande.dfont",
         "path": "/System/Library/Fonts/LucidaGrande.dfont",

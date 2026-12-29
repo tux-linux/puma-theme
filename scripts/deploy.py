@@ -202,6 +202,12 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--input", str(orig_dir / "HIToolbox"),
             "--output", str(stage_dir / "HIToolbox"),
         ])
+        # AppKit push-button text shadows (Puma NSButtonCell _setTextShadow).
+        run_tool([
+            py, str(tools / "patch_appkit_tiger.py"),
+            "--input", str(orig_dir / "AppKit"),
+            "--output", str(stage_dir / "AppKit"),
+        ])
         # Puma font outlines with OS/2 + gasp tables so Tiger ATS accepts it.
         run_tool([
             py, str(tools / "build_puma_font_tiger.py"),

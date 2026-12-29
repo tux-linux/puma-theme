@@ -918,3 +918,89 @@ Remaining Tiger work:
   Verified full deploy (reboot) -> About/title/item/Apple pixel
   checks vs Puma -> revert (reboot, original MD5s, Lucida Grande
   resolves) -> redeployed.
+
+## Tiger push-button text shadow (AppKit cave)
+
+- Tiger removed Puma's `-[NSButtonCell _setTextShadow]` just like
+  Jaguar; the Jaguar tool (`tools/patch_appkit_jaguar.py`) wraps
+  the two `_drawCenteredVerticallyInRect:` call sites inside
+  `drawInteriorWithFrame:inView:`.  On Tiger every title draw
+  funnels through `-[NSButtonCell drawTitle:withFrame:inView:]`
+  (0x938144D0), so the new `tools/patch_appkit_tiger.py` wraps
+  that entry with a PIC cave in AppKit's header padding
+  (0x93778280): if the button has no image and a non-zero
+  bezelStyle, set `CGContextSetShadowWithColor` on the current
+  context, call the original body, then restore the GState.
+  Tiger AppKit is now a deploy target (orig
+  `f42a2c8b9b95c79a889ed0469b241552` -> final
+  `5114d8ff6ec45ce8447dad15d16a8a95`, backup
+  `AppKit.tiger-orig`).
+- Calling-convention traps found by gdb/micro-traces (each cost a
+  crash before it was understood):
+  - `drawTitle:` is reached via `objc_msgSend_stret`: at entry
+    r3 = caller return buffer, r4 = self, r5 = selector,
+    r6 = title, r7-r10 = frame rect; r12 = the IMP address
+    itself (Mach-O PIC), which the body copies to r31.  The cave
+    saves r3-r12 and restores them (self from saved r4, r12 from
+    the stack) before calling the body.
+  - The entry word must be replaced with a plain `b`, not `bl`:
+    `bl` overwrites LR with `drawTitle+4`, so the cave would
+    return into the body instead of the caller.  With `b`, LR
+    keeps the caller's return address (in `drawWithFrame:`).
+  - The body is entered at +4 (past its `mflr r0`) and stores
+    the r0 register as its saved return address, so the cave
+    presets r0 to the instruction after the `bl` to the body.
+    Computing that with `addi r0,r0,N` silently assembles to
+    `li r0,N` (RA=0 means literal zero) -- the body then returns
+    to address N.  Preset via r11 instead.
+  - PIC stub addresses were first mapped by hand from stub
+    disassembly and were mostly wrong (the "msgSend" stub
+    actually called `_DisposeSpeechChannel`, the shadow stub
+    called `_SetSpeechInfo`, etc.); one candidate hung the
+    guest (WindowServer spinning) and needed a pristine restore
+    plus VM restart.  Stubs are now verified against the Mach-O
+    indirect symbol table (stub index -> undefined symbol):
+    msgSend 0x93CBAA40, SaveGState 0x93CB8C40, RestoreGState
+    0x93CB8DA0, SetShadowWithColor 0x93CBC9E0, CSCreateDeviceRGB
+    0x93CB8EC0, CGColorCreate 0x93CB8B20, CGColorRelease
+    0x93CB8740, CSRelease 0x93CB8140.  Real callers confirm the
+    `CGContextSetShadowWithColor` register layout (r3 ctx,
+    r4/r5 offset words, f1 blur, r7 color).
+  - Selector/class cells (`_hasImage` 0xA37B2608,
+    `bezelStyle` 0xA37B1184, `currentContext`
+    0xA37B0C58, `graphicsPort` 0xA37B0D08, NSGraphicsContext
+    cls 0xA37BB7F0) are read through the runtime-fixed
+    __message_refs/__cls_refs cells.
+- Condition (measured with a bezel-style matrix test app on
+  Puma, Jaguar and Tiger): Puma/Jaguar apply the shadow for
+  every non-zero bezelStyle tested (1 Rounded, 2 RegularSquare,
+  4 ShadowlessSquare, 6 RoundRect, 11 ThickRoundRect, 12
+  SmallSquare, 15 Inline) and never for bezelStyle 0 (the
+  default, which draws via the NSCell path).  The cave
+  therefore gates on `_hasImage == NO && bezelStyle != 0`;
+  without the bezelStyle gate Tiger default-bezel buttons got
+  a shadow Puma does not have.
+- Fit (same test app, "Close" button, mean darkness of the
+  rows below the glyph box): offset (0,-2), blur 2.0.  At
+  alpha 0.30 the Tiger profile was 29.3/23.2/12.7 vs Puma
+  35.9/29.0/15.4 with identical normalized shape
+  (1/.79/.43 vs 1/.81/.43), i.e. a pure alpha scale of ~1.23.
+  Final alpha 0.37 gives Tiger 34.5/28.0/15.2 (within ~4% of
+  Puma; the residue tracks the known Tiger glyph-raster
+  difference, including a pre-existing 2px lower title position
+  on Tiger).  The Jaguar descriptor cave reproduces Puma's
+  fringe exactly (35.9/29.0/15.4) and was re-verified intact.
+- Button drop shadows (outside the button) needed no fix: the
+  below-pill darkness profile is pixel-identical on Puma,
+  Jaguar and Tiger (108/87/65/36/16/8/0 over the six rows
+  under the pill edge, then zero), as is the round-rect button
+  exterior (no exterior shadow on any of the three).
+- AquaTerm preferences on Tiger (patched): Apply/Close pill
+  buttons show the text-shadow fringe and their drop shadows.
+- Verified full Tiger cycle with the integrated profile:
+  revert (boot, original MD5s incl. AppKit, Lucida Grande
+  resolves, native matrix fringe ~0 for every style) ->
+  deploy (boot, final MD5s verified incl. AppKit
+  `5114d8ff...`, matrix fringe present per style, default-0
+  clean) and a Jaguar revert -> deploy cycle (final MD5s
+  verified, matrix fringe identical to Puma).
