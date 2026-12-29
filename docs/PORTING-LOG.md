@@ -1055,3 +1055,46 @@ Remaining Tiger work:
   re-verified shadowed (visual fringe; the +2/+3 rows are
   confounded by Jaguar's pill-face gradient, +1 row 19-31 by
   background choice); no Jaguar profile change.
+
+## Tiger inactive/active window titlebars pixel-matched (Extras tiles)
+
+- Tiger draws pxm# titlebar art opaquely (`__ThemeImageDrawMultiple`
+  ignores the image alpha for colour; verified earlier with an
+  alpha-128 red tile), while Puma composites semi-transparent
+  premultiplied art over its per-window base.  The previously
+  deployed rendered tiles (V7) were extracted with a wrong window
+  offset: cap cols 0-11 contained outside-window/shadow pixels and
+  a baked-in dimmed close button, and the fill phase was off.
+- Empirically (diagnostic Extras swaps on the Tiger guest, Mail
+  modal + TextEdit doc + Finder Info windows vs Puma captures):
+  Tiger draws each 24 px cap image unflipped at both window sides
+  and only the outer 12 px survive (the fill tile overdraws the
+  inner half).  Cap tiles are therefore split constructions:
+  cols 0-11 from Puma's left-cap crop, cols 12-23 from its
+  right-cap crop, alpha forced opaque.  2004-class crops come from
+  Puma's Mail window (inactive) and the test-app windows (active;
+  identical across doc/modal classes); 2267-class from the Puma
+  test-app doc window.  Tiger TextEdit/Mail both draw through the
+  2004/2005 pair, so those tiles cover doc windows on Tiger too.
+- Fills: per-phase medians of Puma's rendered fill strip.  Puma's
+  base has a width gradient (doc fill row 0: 217 -> 202) that an
+  8 px tile cannot reproduce; centre-segment medians keep the
+  error to ~0-2 at window centre (caps exact-pixel).
+- Util-window pieces (2216/2217/2210/2208) are opaque stripe art
+  in Puma, identical active/inactive; they now transplant the
+  Puma source art for every state instead of rendered crops.
+  Verified exact (0 diff) on a Tiger Finder Info window vs the
+  Puma utiltext capture.
+- Verified on Tiger (manual Extras swaps, HIToolbox unchanged):
+  inactive Mail left cap cols 0-7 and right cap cols 12-23 exact
+  0 diff vs Puma Mail clean; fill centre medians within 0-2;
+  active Mail left/right caps exact vs Puma doc-active; active
+  fill centre within 0-2.  Known residuals: fill gradient at
+  window edges (inherent to an 8 px tile), inactive traffic-light
+  circle edges ~1 px / glyph spots (separate button pieces,
+  unchanged from the deployed build), and AppKit-drawn active
+  titlebars (TextEdit) get the HITheme blue active tile rather
+  than Puma-on-Mac OS X 10.1's grey 4330-stripe Cocoa active
+  titlebar (different draw path; pxm#2004 s0 is shared).
+- Full Tiger revert -> deploy cycle re-verifies MD5s incl. new
+  Extras `8029b549c81f3df53e0ebd83c75b7458`.

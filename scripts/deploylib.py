@@ -319,7 +319,7 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        "final_md5": "97eff1e5da116ffe7befc7ab2ec0a32c",
+        "final_md5": "8029b549c81f3df53e0ebd83c75b7458",
     },
     {
         "key": "HIServices",
