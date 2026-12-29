@@ -227,6 +227,8 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
         shutil.copyfile(Path(cfg.get("PUMA_FINDER_ICNS", "")), stage_dir / "FinderIcon")
         shutil.copyfile(Path(cfg.get("PUMA_FIND_ICNS", "")), stage_dir / "FindIcon")
         shutil.copyfile(Path(cfg.get("PUMA_FINDER_COMPUTER", "")), stage_dir / "ComputerIcon")
+        shutil.copyfile(Path(cfg.get("PUMA_FINDER_ICNS", "")), stage_dir / "FinderCoreIcon")
+        shutil.copyfile(Path(cfg.get("PUMA_HOME_ICNS", "")), stage_dir / "HomeFolderIcon")
         # Puma Clock.menu with class-name compatibility edits for Tiger.
         run_tool([
             py, str(tools / "patch_clock_bundle.py"),
@@ -403,6 +405,13 @@ def make_install_script(cfg: dict[str, str]) -> str:
         "/Library/Caches/com.apple.preferencepanes.cache; do",
         "  [ -f \"$C\" ] || continue",
         "  if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; else mv \"$C\" \"$C.jagorig\"; fi",
+        "done",
+    ]
+    # Clear the Dock icon cache so transplanted .icns/PNG icons take effect.
+    lines += [
+        "for C in /Library/Caches/com.apple.dock.iconcache.*; do",
+        "  [ -f \"$C\" ] || continue",
+        "  rm -f \"$C\"",
         "done",
     ]
     lines += [

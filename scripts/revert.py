@@ -127,6 +127,14 @@ def make_revert_script(cfg: dict[str, str]) -> str:
         "  if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
         "done",
     ]
+    # Clear the Dock icon cache so restored .icns/PNG icons take effect
+    # (without this the Dock keeps showing transplanted icons after revert).
+    lines += [
+        "for C in /Library/Caches/com.apple.dock.iconcache.*; do",
+        "  [ -f \"$C\" ] || continue",
+        "  rm -f \"$C\"",
+        "done",
+    ]
     lines += [
         "sync",
         "echo REVERT_OK",

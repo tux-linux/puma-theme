@@ -1164,3 +1164,34 @@ Remaining Tiger work:
   cycle through the new DOCK_BUNDLE_TIGER bundle target.
   Note: deploy bundle backups are uncompressed tars (`tar -cf`);
   a gzipped backup breaks guest tar extraction in revert/deploy.
+
+## Tiger Finder icon (CoreTypes + Dock finder.png) and icon-cache clears
+
+- The Dock's Finder item icon comes from the Dock bundle's own
+  `finder.png` (not Finder.app's Finder.icns), and the sidebar
+  Home icon from CoreTypes HomeFolderIcon.icns.  Replacing only
+  Finder.app Finder.icns (previous commit) left the Dock icon
+  Tiger-original; verified by template matching the Dock cell
+  against Puma/Tiger icon renders.
+- `tools/patch_dock_tiger.py` now also installs finder.png: the
+  Puma Finder icon from Finder.icns (iconutil 128px render,
+  per-channel colour-corrected +13/+17/+12 to undo iconutil's
+  darker/bluer synthesis).  Pixel-compared against Puma's own
+  Dock capture (interior meanabs): iconutil-128 11.6, corrected
+  10.4 (chosen), Lanczos-128 21.6, direct-32 24.9, extracted-48
+  23.5 (alignment-fragile).  Literal 0 is unattainable across
+  the 32->48 (Puma) vs 128->48 (Tiger) resampling paths.
+- New Tiger targets: CoreTypes FinderIcon.icns and
+  HomeFolderIcon.icns replaced with Puma Finder.icns/home.icns
+  (fetch_puma.py now also fetches home.icns; also repaired a
+  corrupted checks tuple in fetch_puma.py from the earlier
+  icons edit).  CoreTypes TrashIcon.icns is NOT replaced:
+  Puma's delete.icns is a prohibition sign, and the Dock trash
+  (bundle trashempty.png mesh basket) already matches Puma.
+- Both deploy and revert install scripts now clear
+  /Library/Caches/com.apple.dock.iconcache.* — without this the
+  Dock keeps showing transplanted icons as the old artwork
+  after revert (and vice versa).
+- Verified after a full Tiger revert -> deploy cycle: Dock
+  Finder icon = Puma (interior diff 10.2 vs Puma Dock capture,
+  deterministic), sidebar Home icon = Puma flat house.

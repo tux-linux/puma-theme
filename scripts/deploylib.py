@@ -69,6 +69,7 @@ PUMA_FINDER_TOOLBAR_MD5 = "61daa0292eff808290c5a9b97ce94773"
 PUMA_FINDER_COMPUTER_MD5 = "c577409f649da80d41b31dcd74d8fa69"
 PUMA_FINDER_ICON_MD5 = "026dbb713ddceae8d2d7e0a801e01d5b"
 PUMA_FIND_ICON_MD5 = "09583ec6f67417d4baa71cb0fa1f2a08"
+PUMA_HOME_ICNS_MD5 = "c4e420d78798d227cd94f60fb60977eb"
 
 # Puma Clock.menu is a directory bundle, so it is backed up as a tar and
 # installed/reverted by atomically swapping the directory in its parent.
@@ -348,7 +349,7 @@ DOCK_BUNDLE_TIGER = {
         "Contents/Resources/English.lproj/default.plist": "5634603de3137ed23437cdb7d9c881c2",
         "Contents/Resources/English.lproj/DockMenus.plist": "b2e8356bfff081890fa60349102c79c2",
         "Contents/Resources/English.lproj/InfoPlist.strings": "4ea44bd38925be8f274bc03e6d966730",
-        "Contents/Resources/finder.png": "6844fd626e257c83adea520f714ae757",
+        "Contents/Resources/finder.png": "696a2137e49a5a473edd99e179d9b031",
         "Contents/Resources/left.png": "7557821773042fb4025b68d3a195fef4",
         "Contents/Resources/middle.png": "62468db88b1b46702a7fd7b2e8a6167c",
         "Contents/Resources/notfound.png": "20c052a1693df65c278984d03956ef1d",
@@ -453,6 +454,24 @@ TARGETS_TIGER = [
         "mode": "644",
         "orig_md5": "d08838de69f0cf0b35a69eabddbb99df",
         "final_md5": "c577409f649da80d41b31dcd74d8fa69",
+    },
+    {
+        "key": "FinderCoreIcon",
+        "name": "FinderIcon.icns (CoreTypes)",
+        "path": "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/FinderIcon.icns",
+        "backup": "FinderIcon.icns.tiger-orig",
+        "mode": "644",
+        "orig_md5": "897bbc1640fae39e2a41e78cc5f5bce2",
+        "final_md5": "026dbb713ddceae8d2d7e0a801e01d5b",
+    },
+    {
+        "key": "HomeFolderIcon",
+        "name": "HomeFolderIcon.icns (CoreTypes)",
+        "path": "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/HomeFolderIcon.icns",
+        "backup": "HomeFolderIcon.icns.tiger-orig",
+        "mode": "644",
+        "orig_md5": "9e0c9233915d12158194c4c51211ffd1",
+        "final_md5": "c4e420d78798d227cd94f60fb60977eb",
     },
 ]
 
@@ -593,6 +612,7 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     cfg.setdefault("PUMA_FINDER_COMPUTER", str(puma_dir / "FinderComputer.icns"))
     cfg.setdefault("PUMA_FINDER_ICNS", str(puma_dir / "Finder.icns"))
     cfg.setdefault("PUMA_FIND_ICNS", str(puma_dir / "find.icns"))
+    cfg.setdefault("PUMA_HOME_ICNS", str(puma_dir / "home.icns"))
     cfg.setdefault("TARGET_USER", "nicolas")
     cfg.setdefault("TARGET_PORT", "22")
     cfg.setdefault("FONT_RENDERING_PATCH", "1")
