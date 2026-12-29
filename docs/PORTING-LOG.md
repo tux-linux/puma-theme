@@ -813,3 +813,46 @@ Remaining Tiger work:
   150.1982 vs Helvetica 141.6035); full deploy -> fixed revert cycle then
   gives a menu bar pixel-identical (diff 0) to the manual-clear native
   state, with the original font MD5 `ee6435fa...` installed.
+
+## Tiger menu shadow pixel fit
+
+- The previous cave (`CGContextSetShadow`, offset (0.5,-1), blur 1.5,
+  default alpha 0.333) left the shadow too weak on the right fringe and
+  the wrong decay below the glyphs.  Puma's actual shadow (from its
+  CGStyle dictionary Height=2/Radius=2/Azimuth=90/Ka=0.85, converted
+  through Tiger's `_CGStyleCreateWithDictionary`/`CGStyleCreateShadow2`
+  field mapping) does not map 1:1 onto `CGContextSetShadowWithColor`
+  parameters in the WindowServer context, so the parameters were fitted
+  empirically against Puma's menu-bar pixels (darkness below the
+  baseline is the clean shadow-only zone; right-fringe pixels are
+  contaminated by the separate glyph-raster difference).
+- Fitted cave (explicit colour via slot+delta calls to
+  `CGColorSpaceCreateDeviceRGB`/`CGColorCreate`/`CGContextSetShadowWithColor`):
+  offset (0,-2) in the flipped menu context, blur 2.0, black alpha 0.16.
+  Below-stem darkness then matches Puma almost exactly for regular
+  titles (File: [18,14,6] vs Puma [17,14,6]).
+- Puma's bold app name has a disproportionately stronger shadow
+  (below-stem [45,36,16] vs regular [17,14,6], ~2.6x, vs ~1.4x from glyph
+  ink mass alone).  Diagnostic caves encoding the title font ID into
+  shadow blur/alpha measured the IDs directly: app name = 109, regular
+  titles = 100 (struct halfword at HIThemeTextInfo+8, captured at cave
+  entry).  The final cave branches on font ID >= 105 and uses alpha
+  0.34 for the bold title (Finder below-stem [43,35,15]).
+- Cave-instrumentation lessons: inserting words before `mflr r31`
+  invalidates the PIC-base constant; branch placeholders must all be
+  assigned; the `W[-1]` stfs overwrite trick must not eat a literal
+  load.  Two bad candidates crash-looped Finder (recovered from the
+  guest `/var/backups` originals; no data lost).
+- Iteration without reboot: replacing HIToolbox and restarting Finder
+  (`killall Finder`, loginwindow relaunches it) reloads the cave in
+  seconds and reproduces reboot metrics exactly.
+- Final Tiger HIToolbox MD5 `7b6a7054b51db1995de74becd965c171`
+  (orig `8706f99eae369d53192ca61368e5ba71`).  Below-baseline shadow-zone
+  error vs Puma: 803 (was 2203 with the previous cave, 3928 with no
+  shadow).  Remaining gap is the previously documented 10.1-vs-10.4
+  glyph rasterization difference in stem-edge coverage (and a 1 px
+  title-layout shift), not the shadow.
+- Verified full `deploy.py tiger ...` (with reboot) -> metrics above ->
+  `revert.py tiger ...` -> Lucida Grande resolves again (advance
+  150.1982, original font MD5 installed, menu bar pixel-identical to
+  the native state) -> redeployed final theme.

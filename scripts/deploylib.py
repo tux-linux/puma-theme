@@ -310,7 +310,7 @@ TARGETS_TIGER = [
         "backup": "HIToolbox.tiger-orig",
         "mode": "755",
         "orig_md5": "8706f99eae369d53192ca61368e5ba71",
-        "final_md5": "b6d2c303d37c723997c7a77c900ff802",
+        "final_md5": "7b6a7054b51db1995de74becd965c171",
     },
     {
         "key": "Extras",

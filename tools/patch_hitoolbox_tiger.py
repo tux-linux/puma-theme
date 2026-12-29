@@ -14,10 +14,17 @@ Tiger's menu bar differs from Puma in three ways:
    Tiger's HIServices CGStyle shadow path cannot be used for the bold app
    name: returning any CGStyle for that font makes the title disappear.
    Instead, a small PIC PPC code cave in the Mach-O header padding clears any
-   theme CGStyle, sets a Puma-like soft shadow with ``CGContextSetShadow``
-   (offset 0.5, -1.0; blur 1.5; Quartz's default black/0.333 shadow colour),
+   theme CGStyle, sets a soft shadow with ``CGContextSetShadowWithColor``,
    calls ``HIThemeDrawTextBox``, and clears the shadow immediately afterwards
-   so it cannot affect the menu-bar background or subsequent titles.
+   so it cannot affect the menu-bar background or subsequent titles.  The
+   shadow parameters were fitted pixel-by-pixel against Puma's menu bar
+   (the cave context is y-flipped, so -2.0 draws 2 px downward): offset
+   (0, -2), blur 2.0, black alpha 0.16 for regular titles.  Puma's bold
+   application name carries a disproportionately stronger shadow (about
+   2.6x the regular below-glyph darkness, vs ~1.4x from glyph ink mass
+   alone), so the cave reads the title font ID from the HIThemeTextInfo
+   struct (halfword at +8; measured app name = 109, regular titles = 100)
+   and uses alpha 0.34 when it is >= 105.
 
 3. The glyph rasterizer difference between 10.1 and 10.4 is handled by
    CoreGraphics/font resources; this tool only fixes the menu chrome and
@@ -34,12 +41,21 @@ import hashlib
 import struct
 
 EXPECTED_MD5 = "8706f99eae369d53192ca61368e5ba71"
-PATCHED_MD5 = "b6d2c303d37c723997c7a77c900ff802"
+PATCHED_MD5 = "7b6a7054b51db1995de74becd965c171"
 
 TEXT_BASE = 0x93293000
 CAVE_VA = 0x93294200
 CAVE_FO = CAVE_VA - TEXT_BASE  # 0x1200
-LIT_VA = CAVE_VA + 0xC0
+LIT_VA = CAVE_VA + 0x180
+R31 = CAVE_VA + 36  # mflr r31 site (after entry font-ID capture)
+
+# Shadow fitted against Puma's menu bar (flipped context: dy -2 is downward).
+SHADOW_DX = 0.0
+SHADOW_DY = -2.0
+SHADOW_BLUR = 2.0
+SHADOW_ALPHA = 0.16
+SHADOW_ALPHA_BOLD = 0.34
+BOLD_FONT_ID_MIN = 105  # measured: app name 109, regular titles 100
 
 TITLE_BG_CALL = 0x932CB3D0  # bl __ThemeImageDraw (skip per-title bg)
 DRAW_TEXT_SETUP = 0x932CB75C  # lwz r3,0xc4(r1) before HIThemeDrawTextBox
@@ -48,10 +64,17 @@ HI_THEME_DRAW_TEXT_BOX = 0x932CBB54
 STYLE_STUB = 0x9355E300  # HIToolbox PIC stub -> CGContextSetStyle
 STYLE_SLOT = 0xA3294E9C  # __la_symbol_ptr for CGContextSetStyle
 CG_SET_STYLE = 0x903D110C
-CG_SET_SHADOW = 0x904D60F4
-CG_SET_SHADOW_WITH_COLOR = 0x90477EC4
-D_SHADOW = CG_SET_SHADOW - CG_SET_STYLE
-D_SHADOW_COLOR = CG_SET_SHADOW_WITH_COLOR - CG_SET_STYLE
+# CoreGraphics entry points reached at runtime as *(STYLE_SLOT) + delta,
+# so the preferred-load slide is handled.  VAs verified in Tiger 10.4.11
+# CoreGraphics (1.258.77).
+CG_FUNCS = {
+    "shadow_color": 0x90477EC4,  # CGContextSetShadowWithColor
+    "cs_create": 0x903BC5C8,  # CGColorSpaceCreateDeviceRGB
+    "color_create": 0x903CF718,  # CGColorCreate
+    "color_release": 0x903CA508,  # CGColorRelease
+    "cs_release": 0x903CBF80,  # CGColorSpaceRelease
+}
+CG_DELTAS = {k: v - CG_SET_STYLE for k, v in CG_FUNCS.items()}
 
 
 def md5_bytes(data: bytes) -> str:
@@ -100,43 +123,81 @@ def _mtctr(r: int) -> int:
 
 
 def cave_code() -> bytes:
-    r31 = CAVE_VA + 28
-    slot_hi, slot_lo = _ha_lo(STYLE_SLOT - r31)
-    d1_hi, d1_lo = _ha_lo(D_SHADOW)
-    d2_hi, d2_lo = _ha_lo(D_SHADOW_COLOR)
+    slot_hi, slot_lo = _ha_lo(STYLE_SLOT - R31)
     words: list[int] = []
 
     def emit(w: int) -> None:
         words.append(w)
 
     def load_lit(reg: int, index: int, *, floating: bool = False) -> None:
-        hi, lo = _ha_lo(LIT_VA + index * 4 - r31)
+        hi, lo = _ha_lo(LIT_VA + index * 4 - R31)
         emit(_addis(6, 31, hi))
         emit(_lfs(reg, 6, lo) if floating else _lwz(reg, 6, lo))
+
+    def call_func(key: str) -> None:
+        # Runtime target = *(STYLE_SLOT) + delta from CGContextSetStyle.
+        d = CG_DELTAS[key]
+        emit(_lwz(12, 1, 0x58))
+        emit(_addis(12, 12, (d + 0x8000) >> 16 & 0xFFFF))
+        emit(_addi(12, 12, (d - (((d + 0x8000) >> 16 & 0xFFFF) << 16)) & 0xFFFF))
+        emit(_mtctr(12))
+        emit(0x4E800421)  # bctrl
 
     emit(0x7C0802A6)  # mflr r0
     emit(0x90010008)  # stw r0,8(r1)
     emit(0x9421FFA0)  # stwu r1,-0x60(r1)
+    emit(0xA11D0008)  # lhz r8,8(r29) -- title font ID from HIThemeTextInfo
+    emit(_stw(8, 1, 0x34))  # save font ID on our frame
     emit(_mr(3, 28))  # CGContextSetStyle(ctx, NULL) clears style + binds slot
     emit(0x38800000)  # li r4,0
     emit(_bl(CAVE_VA + len(words) * 4, STYLE_STUB))
     emit(0x429F0005)  # bdnzl .+4 (PIC LR)
-    emit(0x7FE802A6)  # mflr r31 (r31 = CAVE_VA + 28)
+    emit(0x7FE802A6)  # mflr r31 (r31 = CAVE_VA + 36 = R31)
     emit(_addis(12, 31, slot_hi))
     emit(_addi(12, 12, slot_lo))
     emit(_lwz(12, 12, 0))  # runtime CGContextSetStyle
-    emit(_stw(12, 1, 0x50))  # keep on our frame (r25 belongs to caller)
+    emit(_stw(12, 1, 0x58))  # frame slot for the call_func base
 
-    # CGContextSetShadow(ctx, CGSize(offsetX, offsetY) in r4/r5, blur in f1)
-    emit(_lwz(12, 1, 0x50))
-    emit(_addis(12, 12, d1_hi))
-    emit(_addi(12, 12, d1_lo))
-    emit(_mtctr(12))
+    # cs = CGColorSpaceCreateDeviceRGB()
+    call_func("cs_create")
+    emit(_stw(3, 1, 0x50))
+    # rgba components {0,0,0,alpha} at 0x40(r1); alpha branch on font ID.
+    emit(0x38800000)  # li r3,0
+    emit(_stw(3, 1, 0x40))
+    emit(_stw(3, 1, 0x44))
+    emit(_stw(3, 1, 0x48))
+    emit(_lwz(8, 1, 0x34))
+    emit(0x2C080000 | BOLD_FONT_ID_MIN)  # cmpwi r8,BOLD_FONT_ID_MIN
+    blt_pos = len(words)
+    emit(0)  # blt regular (patched below)
+    load_lit(1, 5, floating=True)  # bold alpha
+    emit(0xD021004C)  # stfs f1,0x4c(r1)
+    b_pos = len(words)
+    emit(0)  # b end (patched below)
+    words[blt_pos] = 0x41800000 | (
+        (((CAVE_VA + len(words) * 4 - (CAVE_VA + blt_pos * 4)) >> 2) & 0x3FFF) << 2
+    )
+    load_lit(1, 3, floating=True)  # regular alpha
+    emit(0x90010008)  # placeholder, overwritten with stfs below
+    words[b_pos] = _b(CAVE_VA + b_pos * 4, CAVE_VA + len(words) * 4)
+    words[-1] = 0xD021004C  # stfs f1,0x4c(r1)
+
+    # color = CGColorCreate(cs, &rgba at 0x40(r1))
+    emit(_lwz(3, 1, 0x50))
+    emit(_addi(4, 1, 0x40))
+    call_func("color_create")
+    emit(_stw(3, 1, 0x54))
+    # CGColorSpaceRelease(cs)
+    emit(_lwz(3, 1, 0x50))
+    call_func("cs_release")
+
+    # CGContextSetShadowWithColor(ctx, {dx,dy} in r4/r5, blur f1, color r7)
     emit(_mr(3, 28))
-    load_lit(4, 0)  # f2? no: CGSize.width passed in r4
-    load_lit(5, 1)  # CGSize.height passed in r5
-    load_lit(1, 2, floating=True)  # blur in f1
-    emit(0x4E800421)  # bctrl
+    load_lit(4, 0)  # dx
+    load_lit(5, 1)  # dy
+    load_lit(1, 2, floating=True)  # blur
+    emit(_lwz(7, 1, 0x54))
+    call_func("shadow_color")
 
     # Original HIMenuBarView::DrawTextTitle setup (r1 is +0x60 from caller)
     emit(_lwz(3, 1, 0x124))  # CFStringRef at 0xc4(r1_caller)
@@ -146,26 +207,26 @@ def cave_code() -> bytes:
     emit(0x38E00000)  # li r7,0
     emit(_bl(CAVE_VA + len(words) * 4, HI_THEME_DRAW_TEXT_BOX))
 
-    # Clear shadow with CGContextSetShadowWithColor(ctx, {0,0}, 0, NULL)
-    emit(_lwz(12, 1, 0x50))
-    emit(_addis(12, 12, d2_hi))
-    emit(_addi(12, 12, d2_lo))
-    emit(_mtctr(12))
+    # Clear shadow (blur 0; colour argument is then irrelevant).
     emit(_mr(3, 28))
     emit(0x38800000)  # li r4,0
     emit(0x38A00000)  # li r5,0
+    load_lit(1, 4, floating=True)  # blur = 0.0
     emit(0x38C00000)  # li r6,0
-    load_lit(1, 3, floating=True)  # blur = 0.0
-    emit(0x4E800421)  # bctrl
+    call_func("shadow_color")
+    # Release the shadow colour.
+    emit(_lwz(3, 1, 0x54))
+    call_func("color_release")
     emit(0x38210060)  # addi r1,r1,0x60
     emit(_b(CAVE_VA + len(words) * 4 + 4, DRAW_TEXT_RETURN))
 
     assert CAVE_VA + len(words) * 4 <= LIT_VA
     code = b"".join(struct.pack(">I", w) for w in words)
     code += b"\0" * (LIT_VA - (CAVE_VA + len(words) * 4))
-    # Offset (0.5, -1.0) in a flipped menu-bar context draws down-right;
-    # blur 1.5 gives Puma's soft gray shadow.
-    code += b"".join(struct.pack(">f", v) for v in (0.5, -1.0, 1.5, 0.0))
+    code += b"".join(
+        struct.pack(">f", v)
+        for v in (SHADOW_DX, SHADOW_DY, SHADOW_BLUR, SHADOW_ALPHA, 0.0, SHADOW_ALPHA_BOLD)
+    )
     return code
 
 
