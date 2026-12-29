@@ -1098,3 +1098,27 @@ Remaining Tiger work:
   titlebar (different draw path; pxm#2004 s0 is shared).
 - Full Tiger revert -> deploy cycle re-verifies MD5s incl. new
   Extras `8029b549c81f3df53e0ebd83c75b7458`.
+
+## Jaguar titlebars: rendered tiles over the darker Jaguar base
+
+- Jaguar composites premultiplied titlebar art over its own base,
+  which is ~8 counts darker than Puma's (test-app doc fill row 0:
+  Jaguar 188 vs Puma 208 with transplanted art), so Jaguar
+  titlebars rendered too dark with the plain transplant.
+- `tools/build_extras.py` now overrides pxm#2004/2005/2267/2268
+  with the same opaque rendered tiles as the Tiger builder
+  (split-construction caps, median/centre fills; Jaguar draws
+  caps unflipped at both sides with only the outer 12 px
+  surviving, exactly like Tiger).  Util pieces keep the generic
+  Puma source transplant (opaque stripes, already exact).
+- Verified on Jaguar (manual Extras swap): inactive doc caps
+  exact vs Puma Mail crops, fill centres within ~2; active doc
+  caps exact vs Puma doc-active (left cols 0-11, right cols
+  12-23), fill within ~1-2; Finder Info util stripes exact
+  ([238,255,238,230] + 115 border).  Untitled Carbon doc windows
+  get a compact 15 px titlebar on Jaguar vs 22 px on Puma
+  (WindowDef behaviour difference, not artwork; left as-is).
+  Modal windows draw through the 2004 pair on Jaguar, so their
+  edge gradient matches the Mail-tile compromise (centre exact).
+- Full Jaguar revert -> deploy cycle re-verifies MD5s incl. new
+  Extras `f9921df6ad8fa5fa91688e800ce3a416`.

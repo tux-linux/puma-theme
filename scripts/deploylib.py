@@ -183,7 +183,7 @@ TARGETS_JAGUAR = [
         "backup": "Extras.rsrc.jaguar-orig",
         "mode": "644",
         "orig_md5": "815f42941f1ab09b4602d277584fb4fa",
-        "final_md5": "e1f880c0fcd885c71327bfc34fc6cd89",
+        "final_md5": "f9921df6ad8fa5fa91688e800ce3a416",
     },
     {
         "key": "HIServices",
