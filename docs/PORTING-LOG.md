@@ -1004,3 +1004,54 @@ Remaining Tiger work:
   `5114d8ff...`, matrix fringe present per style, default-0
   clean) and a Jaguar revert -> deploy cycle (final MD5s
   verified, matrix fringe identical to Puma).
+
+## Generalized button shadows: Carbon/HITheme (Tiger cave 3)
+
+- User feedback: the Finder Go-to-Folder dialog (and other
+  non-AppKit dialogs) had no button text shadows on Tiger.  The
+  AppKit cave only reaches NSButtonCell titles; Carbon HIButtons
+  draw through `HIThemeDrawTextBox` instead.
+- Jaguar needed no change: its HIServices style records already
+  generalize there (TestUI push buttons were 0-diff vs Puma;
+  Finder Go dialog Cancel verified shadowed on Jaguar).
+- Tiger HIServices-only experiment first: filling only records
+  3 (window title) and 4 (push button), leaving the menu
+  records that broke the bold app name untouched, gave a weak
+  fringe (below-glyph means ~11/0) and, with Puma Ka values
+  written into the record float field, a sharp one-row shadow
+  (70/11/0 vs Puma 27/22/8).  The record field mapping does not
+  reproduce Puma's blur decay, so HIServices stays pristine on
+  Tiger and the HIToolbox-wrap route was taken instead.
+- FontIDs (verified statically in Tiger HIToolbox and against
+  the SDK ThemeFontID enum): `HIPushButton::DrawSelf` defaults
+  the textinfo fontID to 105 (kThemePushButtonFont) at
+  textinfo+8; window titles are 104/106 via a ThemeWindowDef
+  vcall.  Puma window titles measure ~no fringe (1.6/0.3/0.2)
+  just like Tiger's, so the wrapper shadows fontID 105 only.
+- `tools/patch_hitoolbox_tiger.py` cave 3 wraps
+  `HIThemeDrawTextBox` (0x932CBB54) in header padding at
+  0x93294500: fontID 105 -> `CGContextSetStyle(ctx,NULL)`,
+  `CGContextSetShadowWithColor` offset (0,-2), blur 2.0, alpha
+  0.28 (fitted: Go Cancel below-glyph means Tiger
+  28.2/21.6/11.0 vs Puma 26.8/22.3/7.6; alpha 0.37 overshot at
+  35.7/28.4/14.3), call body, clear shadow, release colour.
+  Other fontIDs call the body unchanged.
+- Cave pitfalls: the replaced entry word is the body's
+  `stmw r25,...`, so entering the body at +4 makes its epilogue
+  restore r25-r31 (incl. cave 1's PIC base in r31) from garbage
+  stack slots -- first candidate crash-looped Finder inside
+  cave 1.  Cave 3 saves r25-r31 in its own frame and restores
+  them after every body call, and keeps the caller LR in a
+  frame slot (the body overwrites the usual 8(r1) slot).
+  CG entry points are reached through HIToolbox's own
+  __picsymbolstub1 stubs (verified via the indirect symbol
+  table); literals are loaded PC-relative via r11.
+- Verified: Finder Go dialog Cancel shadowed on Tiger after
+  deploy (fringe above), menu bar pixel-identical to the
+  pre-cave3 deployed build (0 diff outside the cursor),
+  AppKit bezel matrix unchanged, full Tiger revert -> deploy
+  cycle (original/final MD5s verified incl. new HIToolbox
+  `81519c9f7ddd49a58ab78ccfc0c22947`).  Jaguar Go dialog
+  re-verified shadowed (visual fringe; the +2/+3 rows are
+  confounded by Jaguar's pill-face gradient, +1 row 19-31 by
+  background choice); no Jaguar profile change.
