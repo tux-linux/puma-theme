@@ -45,9 +45,20 @@ Tiger's menu bar differs from Puma in three ways:
    after every body call (the body's epilogue would otherwise
    restore garbage), and keeps the caller LR in a frame slot.
 
-4. The glyph rasterizer difference between 10.1 and 10.4 is handled by
-   CoreGraphics/font resources; this tool only fixes the menu chrome and
-   text shadow.
+4. Tiger draws windows with a toolbar (including Finder) through the
+   Metal/unified-toolbar frame path (``HIWindowFrameView`` structure
+   kind 1/2), which paints opaque Metal textures instead of the
+   translatable Aqua titlebar.  Puma 10.1 uses the standard Aqua frame
+   (structure kind 0), where the shared pxm#2004/2005 titlebar art
+   composites over the desktop and the toolbar is pinstriped.
+   ``HIWindowFrameView::RecalculateStructureKind`` is patched to always
+   select structure kind 0, so Tiger window frames use the standard Aqua
+   titlebar/toolbar path and the Puma-source Extras art applies to Finder
+   and all other Carbon toolbar windows too.
+
+5. The glyph rasterizer difference between 10.1 and 10.4 is handled by
+   CoreGraphics/font resources; this tool only fixes the window frame
+   style, menu chrome and text shadow.
 
 Usage:
   python3 tools/patch_hitoolbox_tiger.py --input HIToolbox-tiger \
@@ -59,11 +70,11 @@ import argparse
 import hashlib
 import struct
 
-EXPECTED_MD5 = "8706f99eae369d53192ca61368e5ba71"
-PATCHED_MD5 = "81519c9f7ddd49a58ab78ccfc0c22947"
+EXPECTED_MD5 = "b5ef577a795a6989822ff13f308caf1f"
+PATCHED_MD5 = "cad909c19364756d44941c20b5b6a6aa"
 
-TEXT_BASE = 0x93293000
-CAVE_VA = 0x93294200
+TEXT_BASE = 0x932a5000
+CAVE_VA = 0x932a6200
 CAVE_FO = CAVE_VA - TEXT_BASE  # 0x1200
 LIT_VA = CAVE_VA + 0x180
 R31 = CAVE_VA + 36  # mflr r31 site (after entry font-ID capture)
@@ -76,43 +87,52 @@ SHADOW_ALPHA = 0.16
 SHADOW_ALPHA_BOLD = 0.34
 BOLD_FONT_ID_MIN = 105  # measured: app name 109, regular titles 100
 
-TITLE_BG_CALL = 0x932CB3D0  # bl __ThemeImageDraw (per-title bg tile)
-CAVE2_VA = 0x93294400  # selected-tile gate cave in header padding
+TITLE_BG_CALL = 0x932DD3D0  # bl __ThemeImageDraw (per-title bg tile)
+CAVE2_VA = 0x932A6400  # selected-tile gate cave in header padding
 CAVE2_FO = CAVE2_VA - TEXT_BASE  # 0x1400
-THEME_IMAGE_DRAW = 0x932CB5C4
-TITLE_BG_RETURN = 0x932CB3D4  # or. r21,r3,r3 after the tile call
-DRAW_TEXT_SETUP = 0x932CB75C  # lwz r3,0xc4(r1) before HIThemeDrawTextBox
-DRAW_TEXT_RETURN = 0x932CB774
-HI_THEME_DRAW_TEXT_BOX = 0x932CBB54
-STYLE_STUB = 0x9355E300  # HIToolbox PIC stub -> CGContextSetStyle
-STYLE_SLOT = 0xA3294E9C  # __la_symbol_ptr for CGContextSetStyle
-CG_SET_STYLE = 0x903D110C
+THEME_IMAGE_DRAW = 0x932DD5C4
+TITLE_BG_RETURN = 0x932DD3D4  # or. r21,r3,r3 after the tile call
+DRAW_TEXT_SETUP = 0x932DD75C  # lwz r3,0xc4(r1) before HIThemeDrawTextBox
+DRAW_TEXT_RETURN = 0x932DD774
+HI_THEME_DRAW_TEXT_BOX = 0x932DDB54
+STYLE_STUB = 0x93570300  # HIToolbox PIC stub -> CGContextSetStyle
+STYLE_SLOT = 0xA32A6E9C  # __la_symbol_ptr for CGContextSetStyle
+CG_SET_STYLE = 0x903D100C
 # CoreGraphics entry points reached at runtime as *(STYLE_SLOT) + delta,
 # so the preferred-load slide is handled.  VAs verified in Tiger 10.4.11
-# CoreGraphics (1.258.77).
+# CoreGraphics after the Dec 2026 security update (MD5 6bea71e715a5cf9a419174f49b940191).
 CG_FUNCS = {
-    "shadow_color": 0x90477EC4,  # CGContextSetShadowWithColor
-    "cs_create": 0x903BC5C8,  # CGColorSpaceCreateDeviceRGB
-    "color_create": 0x903CF718,  # CGColorCreate
-    "color_release": 0x903CA508,  # CGColorRelease
-    "cs_release": 0x903CBF80,  # CGColorSpaceRelease
+    "shadow_color": 0x90477E80,  # CGContextSetShadowWithColor
+    "cs_create": 0x903BC4C8,  # CGColorSpaceCreateDeviceRGB
+    "color_create": 0x903CF618,  # CGColorCreate
+    "color_release": 0x903CA408,  # CGColorRelease
+    "cs_release": 0x903CBE80,  # CGColorSpaceRelease
 }
 CG_DELTAS = {k: v - CG_SET_STYLE for k, v in CG_FUNCS.items()}
 
 # Cave 3: HIThemeDrawTextBox wrapper for Carbon push-button text (fontID 105).
-CAVE3_VA = 0x93294500
+CAVE3_VA = 0x932A6500
 CAVE3_FO = CAVE3_VA - TEXT_BASE
 LIT3_VA = CAVE3_VA + 0x300
-TEXT_BOX_ENTRY = 0x932CBB54  # _HIThemeDrawTextBox (first word: stmw r25,-0x1c(r1))
+TEXT_BOX_ENTRY = 0x932DDB54  # _HIThemeDrawTextBox (first word: stmw r25,-0x1c(r1))
 TEXT_BOX_BODY = TEXT_BOX_ENTRY + 4
 STUB_SET_STYLE = STYLE_STUB  # __picsymbolstub1 _CGContextSetStyle (cave 1)
-STUB_SHADOW_COLOR = 0x9355D380  # __picsymbolstub1 _CGContextSetShadowWithColor
-STUB_CS_CREATE = 0x93560280  # _CGColorSpaceCreateDeviceRGB
-STUB_COLOR_CREATE = 0x9355D3E0  # _CGColorCreate
-STUB_COLOR_RELEASE = 0x9355E320  # _CGColorRelease
-STUB_CS_RELEASE = 0x9355D3C0  # _CGColorSpaceRelease
+STUB_SHADOW_COLOR = 0x9356F380  # __picsymbolstub1 _CGContextSetShadowWithColor
+STUB_CS_CREATE = 0x93572280  # _CGColorSpaceCreateDeviceRGB
+STUB_COLOR_CREATE = 0x9356F3E0  # _CGColorCreate
+STUB_COLOR_RELEASE = 0x93570320  # _CGColorRelease
+STUB_CS_RELEASE = 0x9356F3C0  # _CGColorSpaceRelease
 PUSH_BUTTON_FONT_ID = 105  # kThemePushButtonFont (HIPushButton::DrawSelf default)
 BUTTON_SHADOW_ALPHA = 0.28  # fitted against Puma's Go-dialog Cancel button
+
+# HIWindowFrameView::RecalculateStructureKind: force structure kind 0
+# (standard Aqua frame) instead of kind 1/2 (Metal / unified toolbar).
+# 0x932f818c: li r2,1  -> li r2,0 ; 0x932f8194: rlwinm r2,r4,... -> li r2,0
+STRUCTURE_KIND_FORCE_SITES = {
+    0x932F818C: 0x38400001,
+    0x932F8194: 0x5482D7BC,
+}
+LI_R2_ZERO = 0x38400000
 
 
 def md5_bytes(data: bytes) -> str:
@@ -486,6 +506,17 @@ def patch(data: bytes) -> bytes:
     # Wrap HIThemeDrawTextBox entry for Carbon push-button text (fontID 105).
     fo = TEXT_BOX_ENTRY - TEXT_BASE
     out[fo : fo + 4] = struct.pack(">I", _b(TEXT_BOX_ENTRY, CAVE3_VA))
+
+    # Use the standard Aqua frame (kind 0) for Metal/unified-toolbar windows
+    # (Finder etc), matching Puma's titlebar/toolbar layout.
+    for va, expected in STRUCTURE_KIND_FORCE_SITES.items():
+        fo = va - TEXT_BASE
+        got = struct.unpack_from(">I", out, fo)[0]
+        if got != expected:
+            raise SystemExit(
+                f"Unexpected bytes at HIToolbox {va:#x}: {got:#x} (want {expected:#x})"
+            )
+        struct.pack_into(">I", out, fo, LI_R2_ZERO)
 
     patched = bytes(out)
     got = md5_bytes(patched)

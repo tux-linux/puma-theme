@@ -388,16 +388,12 @@ def make_install_script(cfg: dict[str, str]) -> str:
             "if [ -f \"$C\" ]; then "
             "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; else mv \"$C\" \"$C.jagorig\"; fi; fi",
         ]
-    # Tiger ATS font cache invalidation (ignore absent paths on Jaguar).
-    lines += [
-        "for C in /Library/Caches/com.apple.ATS/*/*.fcache "
-        "/Library/Caches/com.apple.ATS/*/fonts.db "
-        "/Library/Caches/com.apple.ATS/*/annex.db "
-        "/Library/Caches/com.apple.ATS/*/annex_aux; do",
-        "  [ -f \"$C\" ] || continue",
-        "  rm -f \"$C\"",
-        "done",
-    ]
+    # Tiger ATS font refresh (ignore absent paths on Jaguar).
+    # NOTE: do NOT delete /Library/Caches/com.apple.ATS repair caches here.
+    # After the Dec 2026 security update a cold boot with those caches
+    # missing spins forever in ATS/WindowServer.  Font swaps are picked up
+    # via fresh mtimes: deploy copies the font without -p and revert touches
+    # the restored font.
     # Invalidate the preference-pane icon cache so it is rebuilt with the
     # Puma TIFFs on next System Preferences launch.
     lines += [
@@ -522,7 +518,7 @@ def main() -> int:
     upload_stage(remote, stage_dir, cfg, profile)
 
     print("Installing atomically on target...")
-    out = remote.sudo_sh(make_install_script(cfg), timeout=120)
+    out = remote.sudo_sh(make_install_script(cfg), timeout=300)
     sys.stdout.write(out.decode("utf-8", "replace"))
     if b"DEPLOY_OK" not in out:
         raise SystemExit("Remote install did not report success")

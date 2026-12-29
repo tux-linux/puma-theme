@@ -62,6 +62,10 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"chmod {t['mode']} \"$TMP\"",
             "mv \"$TMP\" \"$T\"",
         ]
+        if t.get("key") == "LucidaGrande":
+            # ATS caches are intentionally left in place (see note below);
+            # bump the restored font's mtime so ATS notices the swap.
+            lines.append("touch \"$T\"")
     # Restore bundle directories from their tar backups.
     for bundle in profile.get("bundles", []):
         name = bundle["name"]
@@ -107,19 +111,12 @@ def make_revert_script(cfg: dict[str, str]) -> str:
             f"C='{cache}'",
             "if [ -f \"$C.jagorig\" ]; then rm -f \"$C\"; mv \"$C.jagorig\" \"$C\"; fi",
         ]
-    # Tiger ATS font cache invalidation (ignore absent paths on Jaguar).
-    # Without this, ATS keeps the database built for the deployed Puma
-    # font; the restored LucidaGrande.dfont (cp -p keeps its 2005 mtime)
-    # then fails to resolve and the system falls back to Helvetica.
-    lines += [
-        "for C in /Library/Caches/com.apple.ATS/*/*.fcache "
-        "/Library/Caches/com.apple.ATS/*/fonts.db "
-        "/Library/Caches/com.apple.ATS/*/annex.db "
-        "/Library/Caches/com.apple.ATS/*/annex_aux; do",
-        "  [ -f \"$C\" ] || continue",
-        "  rm -f \"$C\"",
-        "done",
-    ]
+    # Tiger ATS font refresh (ignore Jaguar).
+    # NOTE: do NOT delete /Library/Caches/com.apple.ATS repair caches here.
+    # After the Dec 2026 security update a cold boot with those caches
+    # missing spins forever in ATS/WindowServer.  The restored
+    # LucidaGrande.dfont is touched above (the copy uses -p and would
+    # otherwise keep its 2005 mtime), so ATS notices the font swap.
     # Restore the original preference-pane cache if one was backed up.
     lines += [
         "for C in /Users/*/Library/Caches/com.apple.preferencepanes.cache "
@@ -198,7 +195,7 @@ def main() -> int:
 
     print(f"Target: {profile['name']} ({args.host})")
     print("Restoring pristine target files from backups...")
-    out = remote.sudo_sh(make_revert_script(cfg), timeout=120)
+    out = remote.sudo_sh(make_revert_script(cfg), timeout=300)
     sys.stdout.write(out.decode("utf-8", "replace"))
     if b"REVERT_OK" not in out:
         raise SystemExit("Remote revert did not report success")

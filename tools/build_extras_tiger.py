@@ -7,8 +7,9 @@ and titlebars gained extra states).  This builder merges Puma artwork into
 Tiger's Extras.rsrc using the Tiger-specific remaps validated in the earlier
 Tiger 10.4 Puma theme investigation:
 
-  * window titlebar/endcap states use tiles rendered by Puma itself
-    (see transplant_titlebar and RENDERED_TILES below);
+  * window titlebar/endcap states copy Puma's original pxm# art and
+    alpha (premultiplied inactive art composites over the desktop on
+    both Puma and Tiger once AppKit windows are non-opaque);
   * Tiger live large/small/smallest window buttons remapped from Puma's
     legacy button resources with the appropriate crop/state maps;
   * matching control artwork (checkboxes, radios, buttons, sliders, tabs,
@@ -99,77 +100,26 @@ def verify_untouched(before: Rsrc, after: Rsrc, changed) -> list:
 
 
 
-# Titlebar tiles as rendered by Puma (see transplant_titlebar).  Caps are
-# split constructions: Tiger draws each cap image unflipped at both window
-# sides but only the outer 12 px survive (the fill tile overdraws the inner
-# half), so cols 0-11 come from Puma's left-cap crop and cols 12-23 from its
-# right-cap crop.  2004-class tiles come from Puma's Mail window captures
-# (inactive: modal window on the desktop; active: test-app windows, whose
-# active art is identical across classes); 2267-class tiles from the Puma
-# test-app doc-window captures.  Fills are per-phase medians over the Puma
-# fill strip (active/doc fills use the centre segment, since Puma's titlebar
-# base has a width gradient an 8 px tile cannot reproduce).
-RENDERED_TILES = {
-    "fill2005": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAWCAYAAAD9091gAAAA1klEQVR4nH2SwQ6DIAyGW6yJxPd/lT3AjjvuvhfYceISNLFLa0UGRA6S0vL3+4v4fL0ZGOqFAHLu5INYJGTZJZrnWSNEBG4o0bquqqBJk01iCEB93++nWlVz0Dh6YEZTOVqdO02f6V/a2ik4A9CyxIbHDFIYOMNPwMZM3g+Z+aqbzOGbCZZeESjGCA4RtoYD2ZUB0x2uZk3e+0K+cBFCuLa5zwHLZzhd9EQG6DLALcU0yBwYdUJnIisIQebA2qT1Y/29RcmhDJ3rLGP9j0KJnQN63G+XNn+TW3PXtfrHPAAAAABJRU5ErkJggg==",
-    "fill2268": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAWCAYAAAD9091gAAABBUlEQVR4nHVSQVLDMAxcKRuGmv9/hB9w5MS1T+COw8FhJMaS3aal6OJEu16tZMnH+dNFAHfAcRsCQCc4E8foadatJjRZ/dCkugHc95/AFIDhb3Bd17zW0V7v4iRVWEqBQOAB+ABGSRGw1i1SSTjazH/urYWyuYfShSoSIlyfeH8pzkliKS8HY7ip309+1y0JIZll0m5+s7UGg0GhMDgUAjODqMJhIMlQ7SY5VBRLlOpafC6nOw9zSJljrV8PwI4PQmv7P11kmotqGOrGVHM40aF55HmKt5htTa38ija3mEOO8Vpovon3fWjR2vFW7sUwyWWJ+rFFLsFT6xsURsD3t9cHe3SNX1/8h8I9TlPjAAAAAElFTkSuQmCC",
-    "cap2267": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAWCAYAAADafVyIAAADc0lEQVR4nK1VPY8URxB93VO9Hyy3Mnc6A7JPWByHAYEugcABJCDxT/xH/Evs2JYli8SJUwdOkANLhBghQ3jH7rLbPd2NqmpqZk5Omd3VzPT21Kt671WN+/6HX+t2fYapy3hw7ya+PT7C1YPLuDQjAA4VFQ4Odpyvd8O6c0AF+HS+jvj33Tn+/uc1/nr5CmdbgGZL0MfVGQ6/mODZk0e49fU+74c8NQpeLZgcDrWOg/N6xXIxxf3jQ/ndvX2E337/E6/fn4MmlPH08UN8c22JzccNSil9IAXSIOtNkutcKlC7tPnsOQXdy7dN0+D+8T7q8+/w0y9/gE7vHuPmV1eQc4ucswCMQapUAcSYLlRgGAzA931KtcI3Hqcnh3h0egJiznmjc17QOVtqSAIPAQtCQF+B914CcSJ83RfrIPfeeYl5eucG6Mv9SxI0EKFp9E8OLhlCn6tckc8CUCTbUcRuo2kyYhZH15ag+TSgbVukmJBLkY1asgpcSsHbt29w5eC6AnR1daz0gisLThKgpkEIAXvzABJxSkUuGW1qR9Rw5hVtm/D+3X9Y7B30AOasHkBK0PXuK3R734DJFt6Yd/O0icbZsPjeASFwXwDV+Y6CYY9Z2GgSLfnjABKXeIfJbIpQJ70T+MzUlZyxt3cZi8VisKkEU62sO/re6PtF18jcYBqon3WNg6/XKyFltV5rxibCWNFOA9OFiOTHlZBlyhrEXRw0qECbW8TdTvojxtiLaxRqn7Ax/Ng82gvOK5A2o5c/WHn2/GDHCgoBviGxsVFknNtYsVnVa+G90M6JEWfOnTfzM/V8Ldb4yLnIxu12i/l8rgCDyeRgA/SWlXvVxsoVDXKbEVOUgKilA2L7FuziTvT48GHVuUgtyhZmijicCWtCN1zxJEg/kHg9typ0itq1nc8VpIpYpkEZyau2vFgS0yMrEXATBxIfdwNMZpAvkpF1c8N8OodUVCfXjWgbdr2tx/yLq7qYnDnzPJvNuik5jGOuhmGmOWOXrLGGgFqJvR9M5IEu1lc0SCmpVXMeRq5vRPDagW52NuwGerh6Nuh4vDASV00U4D1TVPQdwALHlIQC9VC60KUptv+zqQ0e63xZ5cqIZPw4RyDhC4oaGgID6hhQILUdsAwkgVab1AMIvewjzaozE/cAB9f3BL34+ceLxv7MxyfMbCvXZH8h1AAAAABJRU5ErkJggg==",
-    "cap2004": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAWCAYAAADafVyIAAAC/ElEQVR4nK1VPYsUQRB91V0zu3uHBxqIiWukB56Zibk/yp/hr/AHCF4ogpEgmigiCgYiKFwiuON5OzvdUh+93aOGNrs7H11d9erVq1p68PA0nxyvsb52hKPDBZDlk0Eg6PKL3uQM7oLayDI7exzOR3w5+4F3Hz7j1ZuPGEZCvzoCvX7/Ta1yziAyt1lOzN6ROpPF7AFkP9k7ohkSvP10htOnL/D1+wX4/Nc5pmmqzt3UQdpqAnYc9y8ViALKoCAGAoBxvL6MfP8eHj1+Bp52E6Y0KWy1Lz8GC3rYQwqInAyMLLkmyUIedxkhBMNChNs3ruDunZvgGKP5Koca9CVpCVL2YyAL5Hss9OXkT9AgQX0STm6twcvlEkHSg6CZ9kaF/5SS0ef3EkAcyH1BrFxJUM22Arx+9RJ4GAblL6c0Y17vkgSxXEqRYwg1Pa+NZpQdmNv0fY/DBYPH3ejO5UCaU5VLwEraFJvaUGhULFlKcAL1nQpHAloNolGCrHAqMpQaVNAhGv+WmFu4rjVgIHGK4Ht8sFoZQuev6Ftpy65zdybPUcC0AvCm1DJ4LUOwImuAn8PgfKR9QWvWZPQ1zWaCqPu1D0oDErqu137Q73a7VZlZodKs2fY95oHESRPfz5jatHU0a7lGtZWWZO7YONRGc4X8sUjQR6PrXxk0SlXnxU5kzwerA+Q8/cV3q+2yrB8w72zZqFU3qlxRcpQ3m413YsnCEbs0qQ1C1sllshb66jIVMnfaB6JQvtAaTJVn86pORcdt4U1FNUBpQNu3rEJgRS+1XSwW4K7rkJNIL4NinKGVvmjHhgaQDGaoTdZiZwmYRMs5Xix6H71GUeG/pYaMeB0dQf4PUh3fzvy8Bk7VlBJ42AzISHtKytgwOqJS1KSEEAPI9S69o0OwASIqkkbr+t5GxXbcWsHUqHyNgnEcvUdMvupzzAj6XO1qP0if7BC7TieuBpC5oWNaQdhYbnTpCnNZyhiQWdRKd//fXc4Roo8KYYNfPn8yK9j/Xr8B+imV4uTcJEsAAAAASUVORK5CYII=",
-    "cap_active": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAWCAYAAADafVyIAAADc0lEQVR4nK1VPY8URxB93VO9Hyy3Mnc6A7JPWByHAYEugcABJCDxT/xH/Evs2JYli8SJUwdOkANLhBghQ3jH7rLbPd2NqmpqZk5Omd3VzPT21Kt671WN+/6HX+t2fYapy3hw7ya+PT7C1YPLuDQjAA4VFQ4Odpyvd8O6c0AF+HS+jvj33Tn+/uc1/nr5CmdbgGZL0MfVGQ6/mODZk0e49fU+74c8NQpeLZgcDrWOg/N6xXIxxf3jQ/ndvX2E337/E6/fn4MmlPH08UN8c22JzccNSil9IAXSIOtNkutcKlC7tPnsOQXdy7dN0+D+8T7q8+/w0y9/gE7vHuPmV1eQc4ucswCMQapUAcSYLlRgGAzA931KtcI3Hqcnh3h0egJiznmjc17QOVtqSAIPAQtCQF+B914CcSJ83RfrIPfeeYl5eucG6Mv9SxI0EKFp9E8OLhlCn6tckc8CUCTbUcRuo2kyYhZH15ag+TSgbVukmJBLkY1asgpcSsHbt29w5eC6AnR1daz0gisLThKgpkEIAXvzABJxSkUuGW1qR9Rw5hVtm/D+3X9Y7B30AOasHkBK0PXuK3R734DJFt6Yd/O0icbZsPjeASFwXwDV+Y6CYY9Z2GgSLfnjABKXeIfJbIpQJ70T+MzUlZyxt3cZi8VisKkEU62sO/re6PtF18jcYBqon3WNg6/XKyFltV5rxibCWNFOA9OFiOTHlZBlyhrEXRw0qECbW8TdTvojxtiLaxRqn7Ax/Ng82gvOK5A2o5c/WHn2/GDHCgoBviGxsVFknNtYsVnVa+G90M6JEWfOnTfzM/V8Ldb4yLnIxu12i/l8rgCDyeRgA/SWlXvVxsoVDXKbEVOUgKilA2L7FuziTvT48GHVuUgtyhZmijicCWtCN1zxJEg/kHg9typ0itq1nc8VpIpYpkEZyau2vFgS0yMrEXATBxIfdwNMZpAvkpF1c8N8OodUVCfXjWgbdr2tx/yLq7qYnDnzPJvNuik5jGOuhmGmOWOXrLGGgFqJvR9M5IEu1lc0SCmpVXMeRq5vRPDagW52NuwGerh6Nuh4vDASV00U4D1TVPQdwALHlIQC9VC60KUptv+zqQ0e63xZ5cqIZPw4RyDhC4oaGgID6hhQILUdsAwkgVab1AMIvewjzaozE/cAB9f3BL34+ceLxv7MxyfMbCvXZH8h1AAAAABJRU5ErkJggg==",
-    "fill_active": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAWCAYAAAD9091gAAABBUlEQVR4nHVSQVLDMAxcKRuGmv9/hB9w5MS1T+COw8FhJMaS3aal6OJEu16tZMnH+dNFAHfAcRsCQCc4E8foadatJjRZ/dCkugHc95/AFIDhb3Bd17zW0V7v4iRVWEqBQOAB+ABGSRGw1i1SSTjazH/urYWyuYfShSoSIlyfeH8pzkliKS8HY7ip309+1y0JIZll0m5+s7UGg0GhMDgUAjODqMJhIMlQ7SY5VBRLlOpafC6nOw9zSJljrV8PwI4PQmv7P11kmotqGOrGVHM40aF55HmKt5htTa38ija3mEOO8Vpovon3fWjR2vFW7sUwyWWJ+rFFLsFT6xsURsD3t9cHe3SNX1/8h8I9TlPjAAAAAElFTkSuQmCC",
-    "piece2216": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAA3UlEQVR4nFWQwWoCQQyG/8wEtqKUZQ+1h6WIW1jqwV48CaUH6aP0SfpAPppQ0RVnMymZWS2bQyYkf5IvQ98/e1xOvyhYsH5barusMa9mmBQMM6LkAWh6+Xw84Kl8wNfnVl/rCgoFmcrqgwyWA6UaFxx197HB4vkRXddBYhwJcLe8hd9XDZq6RN8LeukhIlDNKGrByAjcNi8JwTkHZoYjN0y+cVv0v43n1TQ1MHt474cjs9ZEowGq4EnhE04I14RDJtA4fAqlYRkt38XmogiiRIQQ7rQmuqE4W2uNUfEHr85fAWx6n4EAAAAASUVORK5CYII=",
-    "piece2217": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAABGklEQVR4nE2RMUsDQRCF3+zMnSSioIWdsVJB7Wzs/a3+AAtLsTRNihCxUFARwSKNeBwSs3cr83YlmWOPnZ153+zMynj2lgAghMAlIvDP9xAgiMAT2p8lPuYNHp/eMZk9S7sU1INtyP30NWWxQCRAQgFogCsJFC/BH+3hZY6b27F8fi1gbdsySU0pzAK/gQvyPqVEsAPNDMejHaTLi3R1fScWY2RS3/dFsGrHV/L7Oyum7LsrgpODXZyfHSarqmqt5xVAyjyCOMTh2QhWZez0aAQbDgfsXUs1B6gZk1U1H5QAWwE7oe3vbcG+m4aTZtX1GWjxOVwX5+ou9mJ1XWNzw2Dxd0G6H3LW/08ZHaqE50B+Jc6prtB1Hdv+A9jyT/KQkvFSAAAAAElFTkSuQmCC",
-    "piece2210": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAQCAIAAACk6KkqAAAA00lEQVR4nGWQwVEFMQxDZSfLbv89UAJnKuBMB/Tw40hinOFGDpmMPNaLFF/fP5LWKpKRYQkwgIkIUiRr11EBCxETdmaMMWTFSNtw9MBG5rifcXG2iR0AAtM2yb33roVoH0nRVgGKm3utZbfUN85GIGDMq3loSPavJOfI57nhN5utNwLzeKpq7Sr7hDjDedTa5KsZbIYOA0Bmgriuy8pOMYbtSW4g7vtWP3wC+i8gWVXFvQ25i0hLUxYliqvWWfAp0bNDABk5x5B4mo1O/vnx3o3+O7/ko8PtaVO9HgAAAABJRU5ErkJggg==",
-    "piece2208": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADQ/GvKAAAAoUlEQVR4nE2PwXEDMQwDAR0v7r+EFJCfa8kzBaSDSALg4TnOBPpoKHKX4ufXt7TXWraRgIwNsghIsjznTAyQJJBy0jeizuoJIACBsnUcxxgDYOJuSp9CsLXnXJJiX/VOOW6zNOcPEo6RC1h5Oc46L/lvyvLguL3dgtjuFr5QknZHRJyMi1buF29prfmkPzfuDwY5OFCnrVY2K3X/eP8T/s8Deb2HDhxTPD4AAAAASUVORK5CYII=",
-}
-
-def _rendered(name):
-    import base64, io
-    from PIL import Image as _Image
-    return _Image.open(io.BytesIO(base64.b64decode(RENDERED_TILES[name]))).convert("RGBA")
-
-
 def transplant_titlebar(base_data, source_data, rid):
-    """Titlebar transplant with Puma-rendered cap/fill states.
+    """Transplant Puma's titlebar/endcap pixels for every Tiger state.
 
-    Tiger's __ThemeImageDrawMultiple draws pxm# images opaquely (verified
-    with an alpha-128 red test tile rendering pure red), while Puma's
-    titlebar art is semi-transparent premultiplied art composited over its
-    per-window base gradient.  Transplanting the raw premultiplied pixels
-    therefore renders far too dark/grey on Tiger.  The cap/fill states
-    (2004/2005/2267/2268) instead use opaque tiles extracted from Puma's
-    own rendered titlebars, which reproduce Puma's caps exact-pixel and
-    fills to within the base-gradient error an 8 px tile allows.
-    Util-window pieces (2216/2217/2210/2208) are opaque stripe art in
-    Puma with identical active/inactive rendering, so they transplant the
-    Puma source art for every state.  Masks come from the Puma source.
+    Tiger gains a third titlebar state; Puma has active (0) and
+    inactive (1) art.  State 0 maps to Puma's active art; inactive
+    states map to Puma's inactive art.  Util pieces (2216/2217/2210/
+    2208) are opaque stripe art with a single Puma state and reuse it.
+    Masks come from the Puma source.
     """
     hb, hs = pxm.header(base_data), pxm.header(source_data)
     src_images, src_masks = pxm.decode(source_data)
-    base_images, base_masks = pxm.decode(base_data)
-    rendered = {
-        2004: "cap2004", 2005: "fill2005", 2267: "cap2267", 2268: "fill2268",
-        2216: "piece2216", 2217: "piece2217", 2210: "piece2210", 2208: "piece2208",
-    }
-    imgs = []
-    masks = []
-    active_rendered = {2004: "cap_active", 2005: "fill_active", 2267: "cap_active", 2268: "fill_active"}
+    _, base_masks = pxm.decode(base_data)
+    pick = []
     for k in range(hb["count"]):
-        if k == 0 and rid in active_rendered:
-            imgs.append(_rendered(active_rendered[rid]))
-            masks.append(src_masks[0])
-        elif k == 0:
-            imgs.append(src_images[0])
-            masks.append(src_masks[0])
+        if hs["count"] >= 2:
+            pick.append(0 if k == 0 else 1)
         else:
-            if rid in (2216, 2217, 2210, 2208):
-                # V23: util pieces are opaque stripe art, Puma active==inactive;
-                # use Puma source art for every state.
-                im = src_images[0]
-            else:
-                im = _rendered(rendered[rid])
-            pass  # V20: keep rendered tile alpha (opaque) - no source-alpha copy
-            imgs.append(im)
-            masks.append(src_masks[min(1, len(src_masks) - 1)] if hs["count"] >= 2 else src_masks[0])
+            pick.append(0)
+    imgs = [src_images[i] for i in pick]
+    masks = [src_masks[min(i, len(src_masks) - 1)] for i in pick]
     masks = masks[:len(base_masks)]
     while len(masks) < len(base_masks):
         masks.append(masks[-1])

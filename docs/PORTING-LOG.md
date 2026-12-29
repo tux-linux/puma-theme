@@ -1204,3 +1204,56 @@ Remaining Tiger work:
   constant to patch without fully resolving the bundle's PIC
   selector dispatch.  Left as a documented Tiger residual
   (Jaguar clock spacing is pixel-exact vs Puma).
+
+## Tiger titlebar translucency (supersedes rendered-tile titlebars)
+
+- Rendered opaque titlebar tiles (V25) were replaced by Puma's original
+  premultiplied pxm# source art for 2004/2005/2267/2268 (active = Puma
+  state 0, Tiger inactive states = Puma state 1, alpha ~191) and util
+  pieces 2210/2216/2217/2208.  Tiger composites them over the desktop
+  once the window is alpha-capable, giving genuinely rounded corners and
+  translucent inactive titlebars.
+- AppKit (`tools/patch_appkit_tiger.py`) now forces every NSWindow /
+  NSSurface non-opaque: `__NSSetWindowOpacity`, `-[NSSurface setOpaque:]`
+  and `-[NSSurface _createBackingStore]` pass opacity 0 to
+  `CGSSetWindowOpacity`, `-[NSWindow setOpaque:]` keeps its internal flag
+  clear, and `-[NSWindow isOpaque]` returns 0.
+- HIToolbox (`tools/patch_hitoolbox_tiger.py`) forces
+  `HIWindowFrameView::RecalculateStructureKind` to structure kind 0
+  (standard Aqua frame) instead of kind 1/2 (Metal/unified-toolbar).
+  Carbon toolbar windows including Finder then use the shared
+  2004/2005 titlebar art (22 px translucent rounded strip) with the
+  pinstriped toolbar instead of the opaque Metal gradient.  Verified on
+  Tiger: active Finder titlebar rows exactly match Puma pxm#2005 state 0
+  (255,255,241,234,...), inactive rows show premultiplied alpha 191
+  blended over the desktop (e.g. 202,212,229 over blue desktop), rounded
+  corners preserved, toolbar pinstripes 250/255/250/233.
+- Standard Carbon/Cocoa document windows were re-verified previously:
+  active/inactive caps and fill match Puma's source art within the
+  wallpaper-difference residual.  No alphaInfo word patch is needed:
+  `IsThemeDataOpaque` already selects alpha-capable rendering when pxm
+  alpha < 255.
+
+## Tiger security update (Dec 2026) compatibility notes
+
+- Updated Tiger originals: HIToolbox `b5ef577a795a6989822ff13f308caf1f`
+  (text VAs +0x12000), HIServices
+  `72767d454338161b416698ff3d23b94e` (+0x1000), AppKit
+  `fc21c17e608a4e81d9fc995e9340b76e` (+0x12000, recompiled), CoreGraphics
+  `6bea71e715a5cf9a419174f49b940191` (CG entry points moved ~-0x100).
+  HIToolbox cave 1 constants were updated to the new CoreGraphics VAs;
+  patch tool MD5s updated accordingly.
+- Final Tiger artifact MD5s: HIToolbox
+  `cad909c19364756d44941c20b5b6a6aa`, Extras
+  `02efab5b0a3d21a3b5f0dad86bc131ff`, HIServices
+  `72767d454338161b416698ff3d23b94e` (pristine), AppKit
+  `faa295b4e5a295aa67953dec982c6f21`, LucidaGrande
+  `3e08d1a34a58508f1e13d2a1986a7578`.
+- Do NOT delete `/Library/Caches/com.apple.ATS` or its `.fcache`/`fonts.db`
+  repair caches in deploy/revert: after the security update a cold boot
+  with those caches missing spins forever in ATS/WindowServer.  Deploy
+  copies LucidaGrande without `-p` and revert touches the restored font
+  so ATS sees fresh mtimes.
+- Security-updated Tiger boot can take ~5+ minutes under Spotlight/mds
+  load.  Deploy/revert install timeouts raised to 300s and SSH reboot wait
+  default raised to 720s (15s per SSH probe).

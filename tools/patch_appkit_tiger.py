@@ -25,6 +25,12 @@ title drawing funnels through, so this tool wraps that instead:
     CoreGraphics/libobjc entry points through the __picsymbolstub1
     stubs, so the cave works under dyld slide.
 
+In addition, the patch forces NSWindow/NSSurface windows to be
+non-opaque (alpha-capable) at the AppKit and CGS level, so Puma's
+premultiplied translucent titlebar pxm art composites over the desktop
+(the titlebar itself draws through HIToolbox/AppKit theme art whose
+opaque parts remain opaque).
+
 Calling conventions that matter (verified by breaking at the method
 in gdb): `drawTitle:` is reached via objc_msgSend_stret, so at entry
 r3 is the caller's return-value buffer, r4 is self, r5 is the
@@ -49,34 +55,55 @@ import argparse
 import hashlib
 import struct
 
-EXPECTED_MD5 = "f42a2c8b9b95c79a889ed0469b241552"
-FINAL_MD5 = "5114d8ff6ec45ce8447dad15d16a8a95"
+EXPECTED_MD5 = "fc21c17e608a4e81d9fc995e9340b76e"
+FINAL_MD5 = "faa295b4e5a295aa67953dec982c6f21"
 
-TEXT_VMADDR = 0x93777000
-CAVE_VMADDR = 0x93778280  # header padding zero run (file offset 0x1280)
+TEXT_VMADDR = 0x93789000
+CAVE_VMADDR = 0x9378a280  # header padding zero run (file offset 0x1280)
 CAVE_FO = CAVE_VMADDR - TEXT_VMADDR
-TEXT_SECTION_FO = 0x2170  # __text starts here; cave must stay before it
+TEXT_SECTION_FO = 0x1eb0  # __text starts here; cave must stay before it
 
-DRAW_TITLE = 0x938144D0  # -[NSButtonCell drawTitle:withFrame:inView:]
+DRAW_TITLE = 0x93826040  # -[NSButtonCell drawTitle:withFrame:inView:]
 DRAW_TITLE_BODY = DRAW_TITLE + 4  # skip the entry mflr (cave is entered via b)
 
 # PIC stub addresses in __picsymbolstub1 (verified against the Mach-O
 # indirect symbol table: stub index -> undefined symbol name).
-STUB_MSGSEND = 0x93CBAA40  # _objc_msgSend
-STUB_SAVE_GSTATE = 0x93CB8C40  # _CGContextSaveGState
-STUB_RESTORE_GSTATE = 0x93CB8DA0  # _CGContextRestoreGState
-STUB_SET_SHADOW_COLOR = 0x93CBC9E0  # _CGContextSetShadowWithColor
-STUB_CS_CREATE = 0x93CB8EC0  # _CGColorSpaceCreateDeviceRGB
-STUB_COLOR_CREATE = 0x93CB8B20  # _CGColorCreate
-STUB_COLOR_RELEASE = 0x93CB8740  # _CGColorRelease
-STUB_CS_RELEASE = 0x93CB8140  # _CGColorSpaceRelease
+STUB_MSGSEND = 0x93CCC9C0  # _objc_msgSend
+STUB_SAVE_GSTATE = 0x93CCABC0  # _CGContextSaveGState
+STUB_RESTORE_GSTATE = 0x93CCAD20  # _CGContextRestoreGState
+STUB_SET_SHADOW_COLOR = 0x93CCE8A0  # _CGContextSetShadowWithColor
+STUB_CS_CREATE = 0x93CCAE40  # _CGColorSpaceCreateDeviceRGB
+STUB_COLOR_CREATE = 0x93CCCAA0  # _CGColorCreate
+STUB_COLOR_RELEASE = 0x93CCA6C0  # _CGColorRelease
+STUB_CS_RELEASE = 0x93CCA0C0  # _CGColorSpaceRelease
 
 # __cls_refs / __message_refs cells (runtime-fixed by libobjc).
-CLS_GRAPHICS_CONTEXT = 0xA37BB7F0  # NSGraphicsContext class ref
-SEL_CURRENT_CONTEXT = 0xA37B0C58  # currentContext
-SEL_GRAPHICS_PORT = 0xA37B0D08  # graphicsPort
-SEL_HAS_IMAGE = 0xA37B2608  # _hasImage
-SEL_BEZEL_STYLE = 0xA37B1184  # bezelStyle
+CLS_GRAPHICS_CONTEXT = 0xA37CD7F8  # NSGraphicsContext class ref
+SEL_CURRENT_CONTEXT = 0xA37C2C58  # currentContext
+SEL_GRAPHICS_PORT = 0xA37C2D08  # graphicsPort
+SEL_HAS_IMAGE = 0xA37C45F8  # _hasImage
+SEL_BEZEL_STYLE = 0xA37C3184  # bezelStyle
+
+# All NSWindows must be alpha-capable (CGS non-opaque, AppKit opaque flag
+# clear) so Puma's premultiplied translucent titlebar art composites over
+# the desktop.  Tiger AppKit forces windows opaque by default:
+#   __NSSetWindowOpacity, -[NSSurface setOpaque:], -[NSSurface
+#   _createBackingStore] call CGSSetWindowOpacity(..., opaque) and
+#   -[NSWindow setOpaque:] stores the internal opaque flag; -[NSWindow
+#   isOpaque] reads it.  Each site below is forced to "non-opaque".
+OPACITY_LI_R5_SITES = {
+    0x937D413C: 0x54A50FFE,  # __NSSetWindowOpacity -> CGSSetWindowOpacity(...,0)
+    0x9390B5B0: 0x54A50FFE,  # -[NSSurface setOpaque:] -> CGSSetWindowOpacity(...,0)
+    0x9390B82C: 0x54A50FFE,  # -[NSSurface _createBackingStore] -> opacity 0
+}
+SET_OPAQUE_SITE = 0x937CE2DC  # -[NSWindow setOpaque:]: srwi r29,r5,0x1f -> li r29,0
+SET_OPAQUE_WORD = 0x54BD0FFE
+IS_OPAQUE_ENTRY = 0x937CDC38  # -[NSWindow isOpaque]: return 0
+IS_OPAQUE_WORDS = (0x7C0802A6, 0xBFC1FFF8)
+LI_R5_ZERO = 0x38A00000
+LI_R29_ZERO = 0x3BA00000
+LI_R3_ZERO = 0x38600000
+BLR_WORD = 0x4E800020
 
 # Fitted against Puma's button-title shadow fringe (see PORTING-LOG).
 SHADOW_DX = 0.0
@@ -360,6 +387,24 @@ def patch(data: bytes) -> bytes:
     # Plain `b`, not `bl`: LR must keep the caller's return address so the
     # cave can return straight there after calling the body at +4.
     out[fo : fo + 4] = struct.pack(">I", b_word(DRAW_TITLE, CAVE_VMADDR))
+
+    # Force all NSWindow/NSSurface windows non-opaque (alpha-capable).
+    for va, expected in OPACITY_LI_R5_SITES.items():
+        fo = va - TEXT_VMADDR
+        got = struct.unpack_from(">I", out, fo)[0]
+        if got != expected:
+            raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
+        struct.pack_into(">I", out, fo, LI_R5_ZERO)
+    fo = SET_OPAQUE_SITE - TEXT_VMADDR
+    got = struct.unpack_from(">I", out, fo)[0]
+    if got != SET_OPAQUE_WORD:
+        raise SystemExit(f"Unexpected bytes at AppKit setOpaque: {got:#x}")
+    struct.pack_into(">I", out, fo, LI_R29_ZERO)
+    fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
+    got = struct.unpack_from(">II", out, fo)
+    if got != IS_OPAQUE_WORDS:
+        raise SystemExit(f"Unexpected bytes at AppKit isOpaque: {got!r}")
+    struct.pack_into(">II", out, fo, LI_R3_ZERO, BLR_WORD)
     patched = bytes(out)
     got = md5_bytes(patched)
     if got != FINAL_MD5:

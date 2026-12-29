@@ -31,7 +31,7 @@ Recognized optional settings:
                       glyph quantization instead of patching it to Puma's path
   BUILD_DIR           local artifact directory (default: build/deploy-<target>)
   BACKUP_DIR          guest backup directory (default: /var/backups)
-  WAIT_SSH_TIMEOUT    seconds to wait for the guest to come back (default: 180)
+  WAIT_SSH_TIMEOUT    seconds to wait for the guest to come back (default: 720)
 """
 
 from __future__ import annotations
@@ -371,8 +371,8 @@ TARGETS_TIGER = [
         "path": "/System/Library/Frameworks/Carbon.framework/Versions/A/Frameworks/HIToolbox.framework/Versions/A/HIToolbox",
         "backup": "HIToolbox.tiger-orig",
         "mode": "755",
-        "orig_md5": "8706f99eae369d53192ca61368e5ba71",
-        "final_md5": "81519c9f7ddd49a58ab78ccfc0c22947",
+        "orig_md5": "b5ef577a795a6989822ff13f308caf1f",
+        "final_md5": "cad909c19364756d44941c20b5b6a6aa",
     },
     {
         "key": "Extras",
@@ -381,7 +381,7 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        "final_md5": "8029b549c81f3df53e0ebd83c75b7458",
+        "final_md5": "02efab5b0a3d21a3b5f0dad86bc131ff",
     },
     {
         "key": "HIServices",
@@ -389,8 +389,8 @@ TARGETS_TIGER = [
         "path": "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/HIServices",
         "backup": "HIServices.tiger-orig",
         "mode": "755",
-        "orig_md5": "9cda9be142e6d52718a81555adc5fe78",
-        "final_md5": "9cda9be142e6d52718a81555adc5fe78",
+        "orig_md5": "72767d454338161b416698ff3d23b94e",
+        "final_md5": "72767d454338161b416698ff3d23b94e",
     },
     {
         "key": "AppKit",
@@ -398,8 +398,8 @@ TARGETS_TIGER = [
         "path": "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
         "backup": "AppKit.tiger-orig",
         "mode": "755",
-        "orig_md5": "f42a2c8b9b95c79a889ed0469b241552",
-        "final_md5": "5114d8ff6ec45ce8447dad15d16a8a95",
+        "orig_md5": "fc21c17e608a4e81d9fc995e9340b76e",
+        "final_md5": "faa295b4e5a295aa67953dec982c6f21",
     },
     {
         "key": "LucidaGrande",
@@ -617,7 +617,7 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     cfg.setdefault("TARGET_PORT", "22")
     cfg.setdefault("FONT_RENDERING_PATCH", "1")
     cfg.setdefault("BACKUP_DIR", "/var/backups")
-    cfg.setdefault("WAIT_SSH_TIMEOUT", "180")
+    cfg.setdefault("WAIT_SSH_TIMEOUT", "720")
     cfg.setdefault("TARGET_SSH_OPTS", "")
     return cfg
 
@@ -807,19 +807,19 @@ class Remote(SSHClient):
         self.sudo_pass = cfg.get("TARGET_SSH_PASS", "")
 
     def wait_up(self) -> None:
-        timeout = int(self.cfg.get("WAIT_SSH_TIMEOUT", "180"))
+        timeout = int(self.cfg.get("WAIT_SSH_TIMEOUT", "720"))
         deadline = time.time() + timeout
         last_err = b""
         time.sleep(2)
         while time.time() < deadline:
             try:
-                proc = self.run("echo UP", timeout=6)
+                proc = self.run("echo UP", timeout=15)
                 if proc.returncode == 0 and b"UP" in proc.stdout:
                     return
                 last_err = proc.stderr
             except subprocess.TimeoutExpired:
                 pass
-            time.sleep(2)
+            time.sleep(3)
         raise SystemExit(
             f"Guest did not come back within {timeout}s. Last SSH error:\n"
             + last_err.decode("utf-8", "replace")

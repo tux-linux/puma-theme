@@ -21,8 +21,8 @@ import hashlib
 import struct
 from pathlib import Path
 
-EXPECTED_MD5 = "9cda9be142e6d52718a81555adc5fe78"
-PATCHED_MD5 = "7d34556a669bfd54085ea90a270a587c"
+EXPECTED_MD5 = "72767d454338161b416698ff3d23b94e"
+PATCHED_MD5 = "403228a093291f5a319ef05a649a59f7"
 
 TABLE_OFF = 0x58C60
 REC_SIZE = 0x2C
@@ -83,7 +83,7 @@ def main() -> int:
         "--input",
         required=True,
         metavar="PATH",
-        help="pristine Tiger 10.4.11 HIServices binary (MD5 9cda9be142e6d52718a81555adc5fe78)",
+        help="pristine Tiger 10.4.11 HIServices binary (MD5 72767d454338161b416698ff3d23b94e)",
     )
     ap.add_argument(
         "--output",
