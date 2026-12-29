@@ -243,13 +243,49 @@ def build(puma_path: str, tiger_path: str, out_path: str) -> str:
     changed.append((PXM, 2062))
     notes.append("menu title selected fill transplanted from Puma (pxm#2062)")
 
+    # Pattern brushes (plut entries with a ppat reference in the first
+    # u16): copy Puma's entries and pattern resources.  Tiger's
+    # dialog/menu background patterns are much fainter than Puma's
+    # (e.g. the About window pinstripes); Puma pattern IDs do not
+    # exist in Tiger's Extras, so add those resources.
+    for plut_id, count in ((386, 55), (387, 5)):
+        pdata = bytearray(base.get_data(b"plut", plut_id))
+        sdata = source.get_data(b"plut", plut_id)
+        for bid in range(1, count + 1):
+            # Menu background brushes (54/55) stay Tiger: Puma's light
+            # patterns overpaint the blue selected-title/item fills.
+            if plut_id == 386 and bid in (54, 55):
+                continue
+            soff = 8 + (bid - 1) * 12
+            entry = sdata[soff : soff + 12]
+            ppat_id = struct.unpack_from(">h", entry, 0)[0]
+            if ppat_id == 0:
+                continue
+            pdata[soff : soff + 12] = entry
+            ppat_data = source.get_data(b"ppat", ppat_id)
+            if base.find(b"ppat", ppat_id) is None:
+                base.add(b"ppat", ppat_id, ppat_data)
+            else:
+                base.set_data(b"ppat", ppat_id, ppat_data)
+            changed.append((b"ppat", ppat_id))
+            pxm_id = struct.unpack_from(">h", entry, 8)[0]
+            if pxm_id:
+                pxm_data = source.get_data(PXM, pxm_id)
+                if base.find(PXM, pxm_id) is None:
+                    base.add(PXM, pxm_id, pxm_data)
+                else:
+                    base.set_data(PXM, pxm_id, pxm_data)
+                changed.append((PXM, pxm_id))
+        base.set_data(b"plut", plut_id, bytes(pdata))
+        changed.append((b"plut", plut_id))
+    notes.append("pattern brushes (plut#386/#387) and ppats copied from Puma")
+
     # Selected-title text brush (plut#386 entry 32: type0 + RGB u16s at
     # stride 12 from offset 8) -> white, matching Puma's white text on
     # the blue pill (Tiger's entry is a mid grey for its white pill).
     plut = bytearray(base.get_data(b"plut", 386))
     struct.pack_into(">HHH", plut, 8 + 31 * 12 + 2, 0xFFFF, 0xFFFF, 0xFFFF)
     base.set_data(b"plut", 386, bytes(plut))
-    changed.append((b"plut", 386))
     notes.append("selected title text brush (plut#386 entry 32) set white")
 
     bad = verify_untouched(stock, base, changed)

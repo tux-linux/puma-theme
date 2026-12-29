@@ -894,3 +894,27 @@ Remaining Tiger work:
   deploy (reboot) -> dropdown/title/Apple/hover pixel checks vs Puma
   -> revert (reboot, original MD5s, Lucida Grande resolves) ->
   redeployed.
+
+## Tiger pattern backgrounds (About/dialogs)
+
+- The About This Mac window background is a pattern brush
+  (plut#386 entry 1/5 -> `ppat` PixPat).  Tiger's pattern
+  (ppat#2125, rows 240/236) is far fainter than Puma's
+  (ppat#2059, rows 255/238/230).  The builder now copies Puma's
+  pattern-brush entries (plut#386 entries with a ppat reference,
+  plut#387 entries 1-5) together with their `ppat` resources (and
+  referenced `pxm#` tiles) into the merged Extras.  About window
+  stripes then match Puma's profile exactly (238/230/238/255
+  period 4).  Note the About window is drawn by a process that
+  caches Extras at boot -- a Finder restart alone did not pick up
+  the new patterns; a reboot (as in full deploy) does.
+- Brushes 54/55 (MenuBackground/MenuBackgroundSelected) are
+  excluded from the pattern copy: their Puma patterns overpaint
+  the blue selected-title/item fills (title pill went white,
+  item highlight muted to (63,108,151)).  Keeping Tiger's 54/55
+  entries/ppats restores the exact Puma-blue highlights from the
+  previous section while dialog backgrounds keep Puma patterns.
+- Final Tiger Extras.rsrc MD5 `97eff1e5da116ffe7befc7ab2ec0a32c`.
+  Verified full deploy (reboot) -> About/title/item/Apple pixel
+  checks vs Puma -> revert (reboot, original MD5s, Lucida Grande
+  resolves) -> redeployed.
