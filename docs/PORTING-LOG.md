@@ -1195,3 +1195,12 @@ Remaining Tiger work:
 - Verified after a full Tiger revert -> deploy cycle: Dock
   Finder icon = Puma (interior diff 10.2 vs Puma Dock capture,
   deterministic), sidebar Home icon = Puma flat house.
+- Clock follow-up investigation: the transplanted Puma Clock
+  bundle draws via AppKit attributed strings (no direct ATSUI/CG
+  calls in its PIC stubs; -[MBCView drawRect:] at 0x24b0 sends
+  ObjC messages only).  Tiger's measurement of the time string's
+  trailing space is wider than Puma/Jaguar's, which is where the
+  +6px AM/PM gap comes from; there is no isolated padding
+  constant to patch without fully resolving the bundle's PIC
+  selector dispatch.  Left as a documented Tiger residual
+  (Jaguar clock spacing is pixel-exact vs Puma).
