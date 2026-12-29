@@ -223,6 +223,10 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--out1", str(stage_dir / "SearchWidgetNormal1"),
             "--out6", str(stage_dir / "SearchWidgetNormal6"),
         ])
+        # Puma Finder app icon, Find icon and Computer (iMac) icon.
+        shutil.copyfile(Path(cfg.get("PUMA_FINDER_ICNS", "")), stage_dir / "FinderIcon")
+        shutil.copyfile(Path(cfg.get("PUMA_FIND_ICNS", "")), stage_dir / "FindIcon")
+        shutil.copyfile(Path(cfg.get("PUMA_FINDER_COMPUTER", "")), stage_dir / "ComputerIcon")
         # Puma Clock.menu with class-name compatibility edits for Tiger.
         run_tool([
             py, str(tools / "patch_clock_bundle.py"),

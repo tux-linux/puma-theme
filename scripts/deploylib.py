@@ -67,6 +67,8 @@ PUMA_PREF_ICON_MD5 = {
 PUMA_FINDER_LOCALIZED_MD5 = "669a537255bb1c1163af63adbaadf29a"
 PUMA_FINDER_TOOLBAR_MD5 = "61daa0292eff808290c5a9b97ce94773"
 PUMA_FINDER_COMPUTER_MD5 = "c577409f649da80d41b31dcd74d8fa69"
+PUMA_FINDER_ICON_MD5 = "026dbb713ddceae8d2d7e0a801e01d5b"
+PUMA_FIND_ICON_MD5 = "09583ec6f67417d4baa71cb0fa1f2a08"
 
 # Puma Clock.menu is a directory bundle, so it is backed up as a tar and
 # installed/reverted by atomically swapping the directory in its parent.
@@ -366,6 +368,33 @@ TARGETS_TIGER = [
         "orig_md5": "007c102e773d7238b5a8c09e73e8e79b",
         "final_md5": "846ff219cd3d81b5bcd83ed6083d17f3",
     },
+    {
+        "key": "FinderIcon",
+        "name": "Finder.icns",
+        "path": "/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns",
+        "backup": "Finder.icns.tiger-orig",
+        "mode": "644",
+        "orig_md5": "897bbc1640fae39e2a41e78cc5f5bce2",
+        "final_md5": "026dbb713ddceae8d2d7e0a801e01d5b",
+    },
+    {
+        "key": "FindIcon",
+        "name": "find.icns",
+        "path": "/System/Library/CoreServices/Finder.app/Contents/Resources/find.icns",
+        "backup": "find.icns.tiger-orig",
+        "mode": "644",
+        "orig_md5": "ac0f38b88f36a749b59ae0a1e9a558cb",
+        "final_md5": "09583ec6f67417d4baa71cb0fa1f2a08",
+    },
+    {
+        "key": "ComputerIcon",
+        "name": "iMac.icns (CoreTypes)",
+        "path": "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/iMac.icns",
+        "backup": "iMac.icns.tiger-orig",
+        "mode": "644",
+        "orig_md5": "d08838de69f0cf0b35a69eabddbb99df",
+        "final_md5": "c577409f649da80d41b31dcd74d8fa69",
+    },
 ]
 
 PROFILES = {
@@ -503,6 +532,8 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     cfg.setdefault("PUMA_FINDER_LOCALIZED", str(puma_dir / "FinderLocalized.rsrc"))
     cfg.setdefault("PUMA_FINDER_TOOLBAR", str(puma_dir / "FinderToolbar.plist"))
     cfg.setdefault("PUMA_FINDER_COMPUTER", str(puma_dir / "FinderComputer.icns"))
+    cfg.setdefault("PUMA_FINDER_ICNS", str(puma_dir / "Finder.icns"))
+    cfg.setdefault("PUMA_FIND_ICNS", str(puma_dir / "find.icns"))
     cfg.setdefault("TARGET_USER", "nicolas")
     cfg.setdefault("TARGET_PORT", "22")
     cfg.setdefault("FONT_RENDERING_PATCH", "1")

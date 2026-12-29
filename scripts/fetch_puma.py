@@ -34,6 +34,8 @@ from deploylib import (  # noqa: E402
     PUMA_DOCK_PDF_MD5,
     PUMA_EXTRAS_MD5,
     PUMA_FINDER_COMPUTER_MD5,
+    PUMA_FINDER_ICON_MD5,
+    PUMA_FIND_ICON_MD5,
     PUMA_FINDER_LOCALIZED_MD5,
     PUMA_FINDER_TOOLBAR_MD5,
     PUMA_FONT_MD5,
@@ -67,6 +69,8 @@ REMOTE_PATHS = [
     f"{REMOTE_FINDER_RES}/English.lproj/Localized.rsrc",
     f"{REMOTE_FINDER_RES}/toolbar.plist",
     f"{REMOTE_FINDER_RES}/computer.icns",
+    f"{REMOTE_FINDER_RES}/Finder.icns",
+    f"{REMOTE_FINDER_RES}/find.icns",
     *[f"{REMOTE_PREF_PANES}/{rel}" for rel in PREF_ICON_RELS],
 ]
 
@@ -143,6 +147,14 @@ def fetch(host: str, password: str, user: str, port: str, output: Path) -> None:
             tmp / "FinderComputer.icns",
             members[f"{REMOTE_FINDER_RES}/computer.icns"],
         )
+        write_file(
+            tmp / "Finder.icns",
+            members[f"{REMOTE_FINDER_RES}/Finder.icns"],
+        )
+        write_file(
+            tmp / "find.icns",
+            members[f"{REMOTE_FINDER_RES}/find.icns"],
+        )
         for rel in PREF_ICON_RELS:
             write_file(
                 tmp / "PreferencePanes" / rel,
@@ -179,6 +191,8 @@ def fetch(host: str, password: str, user: str, port: str, output: Path) -> None:
             (
                 tmp / "FinderComputer.icns",
                 PUMA_FINDER_COMPUTER_MD5,
+    PUMA_FINDER_ICON_MD5,
+    PUMA_FIND_ICON_MD5,
                 "Puma Finder computer.icns",
             ),
         ]

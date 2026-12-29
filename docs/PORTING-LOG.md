@@ -1122,3 +1122,17 @@ Remaining Tiger work:
   edge gradient matches the Mail-tile compromise (centre exact).
 - Full Jaguar revert -> deploy cycle re-verifies MD5s incl. new
   Extras `f9921df6ad8fa5fa91688e800ce3a416`.
+
+## Clock menu-extra spacing (measured, Tiger-only residual)
+
+- Measured with all guests set to the same displayed string
+  ("Thu Apr 10 10:26:00 AM"): Jaguar glyph-group positions match
+  Puma within 1 px, including the pre-AM/PM gap (5 px).  Tiger's
+  digit advances also match Puma exactly (relative group starts
+  identical through the seconds), but the space before AM/PM is
+  12 px vs Puma's 5 px (+6), and the whole clock block is wider.
+  Replacing Tiger's com.apple.MenuBarClock plist (v2) with Puma's
+  v1 contents does not change it, so the expansion happens in
+  Tiger's text layout of the transplanted Puma Clock bundle
+  (likely justification/space expansion in ATS), not in prefs.
+  Left as a known Tiger residual (cosmetic, 6 px); Jaguar exact.
