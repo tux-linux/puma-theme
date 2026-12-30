@@ -1362,15 +1362,32 @@ Remaining Tiger work:
   in front like Puma; tab rects measured at runtime match Jaguar's
   x/widths/overlap exactly (92/180/271, widths 93/96/57 for the probe
   labels, overlap 5).  Button fixes re-verified unaffected.
-- Remaining known diffs (not yet pixel-exact): the tab pane border
-  (Tiger draws a rounded-rect box; Puma/Jaguar draw a flat pane fill
-  with a blue Tab Pane Bar rule under the tabs and a drop shadow),
-  a ~4px tab-rect y offset (Tiger stores rect y=5 vs Jaguar 0, so caps
-  extend a few px below the pane top line), and unselected-tab fill
-  shading.  Fixing the pane border means replacing Tiger's
-  `_drawThemeBezelBorder:inRect:` drawing (direct bezier borders, no
-  Tab Pane Bar fetches) with Jaguar-style bar drawing; left for a
-  follow-up.
+- Follow-up (rect + pane border, Tiger VM-verified, MD5s below):
+  `_tabRectForTabViewItem:`'s +/-4 adjustments are zeroed for top
+  tabs and a cave wrapper subtracts Tiger's stored 5px rect-y
+  (4px for the selected tab, whose Jaguar rect sits 1px lower).
+  `_drawBorder:inRect:` is intercepted for top tabs with a cave
+  drawing the Jaguar-style border: pane fill tiled window-aligned
+  from Tab Pane Fill (kind 109 subfield 0x2000) with per-band CTM
+  flips (NSColor patterns tile in device space, upside-down vs an
+  upright NSImage draw), clipped to fillRect; kind-109 side/horiz
+  slice shadow strips plus 21px corner pieces on all four sides;
+  Tab Pane Bar (kind 108 caps+fill) across the tab-bar rect with a
+  CTM flip around the bar centre.  The bar's right cap dest/src
+  widths are reset to 2 (an earlier build left the fill width 396
+  there, stretching the cap past the pane's right edge).  Probe
+  window pixel diff vs Jaguar: ~99k before the border work, 7,602
+  after (remaining: Tiger's segmented tab dest math still leaves
+  cap/fill seams inside tabs, plus stock Tiger/Jaguar text-selection
+  colour in the probe's text field).  Cave space is nearly full
+  (lit_base moved to cave+0xC10); the `drawslice` subroutine keeps
+  img/ctx/return-LR in frame slots because callee-saved r28-r30
+  must not be touched (drawRect keeps `self` in r29 across
+  `_drawBorder` — clobbering it crashed with
+  "-[NSImage _hasTabs]").  New Tiger AppKit MD5s:
+  `d0ee098e23fd2413f7a76f1adef8aad6` (VM build) and
+  `0ddbcf1be32630e9985d61754904d821` (real-Mac build).  NOT yet
+  deployed to the real Mac (VM-only until explicitly approved).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 

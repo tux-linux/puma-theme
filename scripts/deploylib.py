@@ -408,7 +408,7 @@ TARGETS_TIGER = [
         "backup": "AppKit.tiger-orig",
         "mode": "755",
         "orig_md5": "fc21c17e608a4e81d9fc995e9340b76e",
-        "final_md5": "1753e3c312bafe74e208e38969bb1ce8",
+        "final_md5": "d0ee098e23fd2413f7a76f1adef8aad6",
     },
     # LucidaGrande intentionally not deployed on Tiger: Puma's 10.1 dfont
     # (even with OS/2/gasp grafted) is not fully ATS-compatible on 10.4.11 and
@@ -541,12 +541,12 @@ PROFILES = {
 # AppKit MD5 selects the right orig/final MD5s for deploy/verify/revert.
 TIGER_VARIANTS = {
     "fc21c17e608a4e81d9fc995e9340b76e": {
-        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "1753e3c312bafe74e208e38969bb1ce8"),
+        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "d0ee098e23fd2413f7a76f1adef8aad6"),
         "HIToolbox": ("b5ef577a795a6989822ff13f308caf1f", "cad909c19364756d44941c20b5b6a6aa"),
         "HIServices": ("72767d454338161b416698ff3d23b94e", "72767d454338161b416698ff3d23b94e"),
     },
     "3a0b176dd3e8cea67364f9b3248088d0": {
-        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "13fe14f30dba4bffc7c503f63a320cc0"),
+        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "0ddbcf1be32630e9985d61754904d821"),
         "HIToolbox": ("a9a2b40c1e24a7ffbfc8fb2043f776fd", "1e48707984c2613ca4c0bc6f5c28b55a"),
         "HIServices": ("6308e2380053a5f1d45144565b76ffc4", "6308e2380053a5f1d45144565b76ffc4"),
     },
