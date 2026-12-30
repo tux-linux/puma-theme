@@ -1363,13 +1363,18 @@ Remaining Tiger work:
 
 - Symptom: newly-opened apps showed a faint blue square around the black
   running-app triangle in the Dock on Jaguar and Tiger (not on Puma).
-- Cause: Jaguar/Tiger Dock.app contains a `__literal4` RGB constant
-  `(0.2549, 0.4118, 0.6667)` = `(65,105,170)/255` (absent from Puma's Dock)
-  blended at low alpha over the Dock background, producing `(151,172,201)`
-  on Jaguar / `(144,153,183)` on Tiger around the indicator.
-- Fix: `tools/patch_dock.py` and `tools/patch_dock_tiger.py` verify that
-  literal and zero it (file offset `0x2CFEC` Jaguar / `0x99318` Tiger).
-  Patched Dock MD5s: Jaguar `9fbb32e384af6edcec377c46a7f85e1a`,
-  Tiger `407acda53f2e4374d645688c4d9b4cad` (`deploylib.py` updated).
+- Cause: Jaguar/Tiger Dock's indicator routine draws a white 0.4 alpha
+  `CGContextFillRect` with `CGContextSetCompositeOperation(ctx, 1)` (copy)
+  over the triangle's bounding box before filling the black triangle. On
+  our translucent Puma background that copy replaces the pinstripe/background
+  alpha with white@40%, which composites over the desktop wallpaper as a
+  bluish square. The earlier `__literal4` `(0.2549, 0.4118, 0.6667)` zeroing
+  was a misdiagnosis and is removed.
+- Fix: `tools/patch_dock.py` and `tools/patch_dock_tiger.py` verify and NOP
+  the indicator highlight `CGContextFillRect` calls (Jaguar `0x8D1C` and
+  `0xBB4C`; Tiger `0x13668` and `0x1D26C`). Patched Dock MD5s: Jaguar
+  `47654cf67772b690c3f98aadc3f043e7`, Tiger
+  `b5c21ba96eb06ecbfd9baa16762b5870` (`deploylib.py` updated).
   Verified in-place on both VMs (black triangle on plain pinstripes, no blue
-  square) and deployed to the real Tiger Mac.
+  square), then deployed to the real Tiger Mac and verified via fresh-launch
+  screenshot.

@@ -310,6 +310,12 @@ def patch_binary(data: bytes) -> bytes:
         (0x6548, 0x480249C1, enc_bl(0x6548, SEG_VA + FILL_MIDDLE_OFF)),
         (0x68D0, 0x48024625, 0x60000000),  # nop old inner overlay fill
         (0x6B64, 0x48024391, enc_bl(0x6B64, SEG_VA + FILL_OVERLAY2_OFF)),
+        # Remove the white 0.4 copy-fill highlight rectangle drawn around the
+        # running-app indicator triangle (visible as a blue square on our
+        # translucent Puma background, absent on Puma).  This NOPs the
+        # CGContextFillRect calls in both indicator highlight paths.
+        (0x8D1C, 0x480221ED, 0x60000000),
+        (0xBB4C, 0x4801F3BD, 0x60000000),
     ]
     for va, expected, replacement in patches:
         fo = va - 0x1000
@@ -320,14 +326,6 @@ def patch_binary(data: bytes) -> bytes:
             )
         struct.pack_into(">I", d, fo, replacement)
 
-    # Remove the faint blue square Jaguar/Tiger draw behind the running-app
-    # triangle (absent on Puma).  This __literal4 RGB (65,105,170)/255 is
-    # blended at low alpha over the Dock background, producing the blue box.
-    BLUE_LIT_FO = 0x2CFEC
-    vals = struct.unpack_from(">3f", d, BLUE_LIT_FO)
-    if any(abs(a - b) > 0.002 for a, b in zip(vals, (0.2549, 0.4118, 0.6667))):
-        raise SystemExit(f"Unexpected Dock running-indicator blue literal: {vals}")
-    struct.pack_into(">3f", d, BLUE_LIT_FO, 0.0, 0.0, 0.0)
     return bytes(d)
 
 
