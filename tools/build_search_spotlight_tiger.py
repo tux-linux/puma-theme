@@ -121,13 +121,13 @@ def pressed_widget(src_orig: Image.Image, size: tuple[int, int], inactive: bool)
         for x in range(7, min(w - 1, 27)):
             lum = sum(sp[x, y][:3]) / 3.0
             t = max(0.0, min(1.0, (lum - 105.0) / 150.0))
-            t = max(0.0, min(1.0, (t - 0.39) / 0.22))
+            t = max(0.0, min(1.0, (t - 0.45) / 0.18))
             qp[x, y] = int(round(t * 255))
     q_hi = q.resize((w * S, h * S), Image.BICUBIC).filter(
-        ImageFilter.GaussianBlur(2.75)
+        ImageFilter.GaussianBlur(2.25)
     )
     q_rim = q_hi.point(lambda v: 255 if v > 100 else 0).filter(
-        ImageFilter.MaxFilter(5)  # ~0.5 px at 8x supersampling
+        ImageFilter.MaxFilter(3)  # ~0.5 px at 8x supersampling
     )
     dark_q = Image.new("RGBA", (w * S, h * S), (*Q_RIM, 0))
     dark_q.putalpha(q_rim)
