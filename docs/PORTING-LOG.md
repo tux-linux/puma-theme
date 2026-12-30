@@ -1303,11 +1303,16 @@ Remaining Tiger work:
   their own slots, `PUSH_STATES = [0, 1, 2, 3, 3]` (slot 1 = Puma frame 1
   light, slot 3 = Puma frame 3 dark; new Tiger Extras MD5
   `02efab5b0a3d21a3b5f0dad86bc131ff`), and `tools/patch_appkit_tiger.py`
-  forces the default-pressed branch's two later theme-image lookups
-  (`mr r4,r29` at `0x93823C5C`/`0x93823C74` -> `li r4,1`) to part 1 so the
-  dark art is not overpainted.  New Tiger AppKit MD5s:
-  `7e57d3e4c6ee523f6f86d848696a220b` (VM build) and
-  `241721ec29aaa87640dbcf9865b8ff8f` (real-Mac build).
+  redirects the pulse path's second-pair fetches (`0x93823C70` caps /
+  `0x93823C84` fill) through cave entries that force part 1 unless the
+  tint variation is 7 (inactive), so the dark art is not overpainted
+  light for a held default button, while a default button merely paused
+  (variation 7) while another button is pressed keeps part 0 and renders
+  light unselected like Puma.  (An unconditional `li r4,1` at the two
+  `mr r4,r29` sites fixed held Save but turned the paused Save dark
+  gray; the conditional cave fixes both.)  New Tiger AppKit MD5s:
+  `98af49a6491edbd5e52c4c258f4747fc` (VM build) and
+  `a5d2b1180345a7d340f110c99b32f1e2` (real-Mac build).
 - Fix (Jaguar): `tools/patch_appkit_jaguar.py` (existing text-shadow cave
   tool) additionally redirects the pulse path's second-pair fetches
   (`0x93105B10` caps / `0x93105B24` fill) through cave entries C/D, which
@@ -1320,9 +1325,10 @@ Remaining Tiger work:
   `scripts/deploylib.py` updated for all of the above.
 - Verified live on the Tiger and Jaguar VMs with NSButton probe windows
   and AquaTeX prefs: held Cancel matches Puma's light-blue pixels
-  exactly and held Save matches Puma's dark-blue pixels exactly on both
-  systems; unpressed default pulse, normal buttons, and inactive-window
-  appearance are unchanged.
+  exactly, held Save matches Puma's dark-blue pixels exactly, and Save
+  while Cancel is held matches Puma's light unselected pixels exactly
+  on both systems; unpressed default pulse, normal buttons, and
+  inactive-window appearance are unchanged.
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 

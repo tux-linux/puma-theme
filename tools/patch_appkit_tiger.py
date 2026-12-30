@@ -25,6 +25,14 @@ title drawing funnels through, so this tool wraps that instead:
     CoreGraphics/libobjc entry points through the __picsymbolstub1
     stubs, so the cave works under dyld slide.
 
+In addition, the patch makes a held default push button render
+Puma's dark pressed appearance: the rounded-bezel pulse path's
+second-pair theme-image fetches are redirected through cave entries
+that force part 1 (dark) unless the tint variation is 7 (inactive),
+in which case the computed part is kept, so a default button that is
+merely paused while another button is pressed still renders Puma's
+light unselected appearance.
+
 In addition, the patch forces NSWindow/NSSurface windows to be
 non-opaque (alpha-capable) at the AppKit and CGS level, so Puma's
 premultiplied translucent titlebar pxm art composites over the desktop
@@ -58,8 +66,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "7e57d3e4c6ee523f6f86d848696a220b",
-    "3a0b176dd3e8cea67364f9b3248088d0": "241721ec29aaa87640dbcf9865b8ff8f",
+    "fc21c17e608a4e81d9fc995e9340b76e": "98af49a6491edbd5e52c4c258f4747fc",
+    "3a0b176dd3e8cea67364f9b3248088d0": "a5d2b1180345a7d340f110c99b32f1e2",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -111,16 +119,20 @@ LI_R3_ZERO = 0x38600000
 LI_R4_ONE = 0x38800001
 BLR_WORD = 0x4E800020
 
-# Default pressed push-button variation: AppKit's default-button pressed path
+# Default pressed push-button variation: AppKit's default-button pulse path
 # looks up theme image part 1 (Puma/Tiger state 3 = dark pressed) and then
-# part 2 (state 1 = light pressed) over it, so both normal-pressed and
-# default-pressed render identically light on Tiger.  Force the two later
-# lookups (second A/B theme-image lookups) to use part 1 as well, keeping the
-# dark pressed appearance for default buttons while normal buttons stay light.
-DEFAULT_PRESSED_PART_SITES = {
-    0x93823C5C: 0x7FA4EB78,  # mr r4, r29
-    0x93823C74: 0x7FA4EB78,  # mr r4, r29
-}
+# part `state` (state 1 = light pressed) over it, so both normal-pressed and
+# default-pressed render identically light on Tiger when a default button is
+# held.  Redirect the pulse path's second-pair fetches through cave entries
+# C/D, which force part 1 unless the tint variation is 7 (inactive), keeping
+# the dark pressed appearance for held default buttons while normal buttons
+# stay light and a paused default button (variation 7, part 0) stays light
+# unselected like Puma.  At the fetch sites r3=kind, r4=part/state,
+# r6=tint variation (caps/wrapper A) or r5=tint variation (fill/wrapper B).
+SITE_PULSE_CAPS = 0x93823C70  # bl wrapper A (theme-image caps fetch)
+SITE_PULSE_FILL = 0x93823C84  # bl wrapper B (theme-image fill fetch)
+WRAPPER_A = 0x93823F00
+WRAPPER_B = 0x93823F20
 
 # Fitted against Puma's button-title shadow fringe (see PORTING-LOG).
 SHADOW_DX = 0.0
@@ -382,6 +394,23 @@ def build_cave() -> bytes:
     a.emit(addi(1, 1, FRAME))
     a.emit(0x7C0803A6)  # mtlr r0
     a.emit(blr_word())
+    # Cave C: pulse-path second-pair caps fetch (wrapper A).  Force the
+    # dark part 1 unless this is the inactive/gray variation (7), where
+    # the computed part (0 for a paused default button) must be kept.
+    a.label("caveC")
+    a.emit(cmpwi(6, 7))
+    a.beq("caveC_done")
+    a.emit(addi(4, 0, 1))
+    a.label("caveC_done")
+    a.branch("b", WRAPPER_A)
+    # Cave D: pulse-path second-pair fill fetch (wrapper B); the tint
+    # variation arrives in r5 here.
+    a.label("caveD")
+    a.emit(cmpwi(5, 7))
+    a.beq("caveD_done")
+    a.emit(addi(4, 0, 1))
+    a.label("caveD_done")
+    a.branch("b", WRAPPER_B)
     literals = b"".join(
         struct.pack(">f", v) for v in (SHADOW_DX, SHADOW_DY, SHADOW_BLUR, SHADOW_ALPHA, 0.0)
     )
@@ -392,7 +421,7 @@ def build_cave() -> bytes:
     raw = b"".join(struct.pack(">I", w) for w in a.words)
     code = raw + b"\0" * pad + literals
     assert CAVE_VMADDR + len(code) <= TEXT_VMADDR + TEXT_SECTION_FO
-    return code
+    return code, a.labels
 
 
 def patch(data: bytes) -> bytes:
@@ -403,7 +432,7 @@ def patch(data: bytes) -> bytes:
             f"(expected one of {list(OUTPUT_BY_INPUT)})"
         )
     expected_final = OUTPUT_BY_INPUT[got]
-    code = build_cave()
+    code, cave_labels = build_cave()
     out = bytearray(data)
     if out[CAVE_FO : CAVE_FO + len(code)] != b"\0" * len(code):
         raise SystemExit("AppKit header padding cave is not empty")
@@ -423,12 +452,15 @@ def patch(data: bytes) -> bytes:
         if got != expected:
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
         struct.pack_into(">I", out, fo, LI_R5_ZERO)
-    for va, expected in DEFAULT_PRESSED_PART_SITES.items():
+    for va, wrapper, cave_label in (
+        (SITE_PULSE_CAPS, WRAPPER_A, "caveC"),
+        (SITE_PULSE_FILL, WRAPPER_B, "caveD"),
+    ):
         fo = va - TEXT_VMADDR
         got = struct.unpack_from(">I", out, fo)[0]
-        if got != expected:
+        if got != bl_word(va, wrapper):
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
-        struct.pack_into(">I", out, fo, LI_R4_ONE)
+        struct.pack_into(">I", out, fo, bl_word(va, cave_labels[cave_label]))
     fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
     got = struct.unpack_from(">II", out, fo)
     if got != IS_OPAQUE_WORDS:
