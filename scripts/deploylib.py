@@ -486,8 +486,8 @@ TARGETS_TIGER = [
             "final_md5": final,
         }
         for name, orig, final in [
-            ("MDSearchWidget_Pressed-1.tiff", "e50af95b3de9f7036568a80c4063307f", "3509e99692399391b566300df32bd345"),
-            ("MDSearchWidget_Pressed-6.tiff", "766ae89a7cc2fc40915bcf77b6cc567f", "7ec7c6e0ac88ef66350fc86e73be0601"),
+            ("MDSearchWidget_Pressed-1.tiff", "e50af95b3de9f7036568a80c4063307f", "6332bbf936665692bab315dae6560396"),
+            ("MDSearchWidget_Pressed-6.tiff", "766ae89a7cc2fc40915bcf77b6cc567f", "6fc8a19a1f2a377b739f0ba5956e81ff"),
             ("MD0-0-Left-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),
             ("MD0-0-Middle-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),
             ("MD0-0-Right-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),

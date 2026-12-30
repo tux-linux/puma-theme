@@ -101,15 +101,20 @@ def pressed_widget(src_orig: Image.Image, size: tuple[int, int], inactive: bool)
                 if 40 + i < w:
                     op[40 + i, y] = (v, v, v, 255)
 
-    # 8x supersampled disc + Q masks for smooth antialiasing.
+    # Draw the icon at 8x supersampling with a ~1 px darker contour rim
+    # around the white disc and the blue Q (like the Apple logo's crisp
+    # dark rim), plus flat interior fills and antialiased edges.
     S = 8
     sp = src_orig.convert("RGBA").load()
-    disc_m = Image.new("L", (w * S, h * S), 0)
-    ImageDraw.Draw(disc_m).ellipse((8 * S, 2 * S, 25 * S, 19 * S), fill=255)
-    disc_a = disc_m.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.175)).load()
+    RIM = (42, 85, 143)       # Apple logo selected-state rim on real Mac
+    Q_RIM = (33, 62, 156)     # Puma Apple logo navy rim
+    PUMA_Q_BLUE = (52, 108, 190)
+    hi = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(hi)
+    hd.ellipse((7.5 * S, 1.5 * S, 25.5 * S, 19.5 * S), fill=(*RIM, 255))
+    hd.ellipse((8.5 * S, 2.5 * S, 24.5 * S, 18.5 * S), fill=(255, 255, 255, 255))
 
-    # Q glyph coverage from the original white-Q-vs-blue-disk luminance,
-    # upscaled and softly antialiased (flat white / flat blue interiors).
+    # Q glyph coverage from the original white-Q-vs-blue-disk luminance.
     q = Image.new("L", (w, h), 0)
     qp = q.load()
     for y in range(1, min(h - 1, 21)):
@@ -118,21 +123,29 @@ def pressed_widget(src_orig: Image.Image, size: tuple[int, int], inactive: bool)
             t = max(0.0, min(1.0, (lum - 105.0) / 150.0))
             t = max(0.0, min(1.0, (t - 0.39) / 0.22))
             qp[x, y] = int(round(t * 255))
-    q_a = q.resize((w * S, h * S), Image.BICUBIC).filter(
+    q_hi = q.resize((w * S, h * S), Image.BICUBIC).filter(
         ImageFilter.GaussianBlur(2.75)
-    ).resize((w, h), Image.LANCZOS).load()
+    )
+    q_rim = q_hi.point(lambda v: 255 if v > 100 else 0).filter(
+        ImageFilter.MaxFilter(5)  # ~0.5 px at 8x supersampling
+    )
+    dark_q = Image.new("RGBA", (w * S, h * S), (*Q_RIM, 0))
+    dark_q.putalpha(q_rim)
+    hi.alpha_composite(dark_q)
+    blue_q = Image.new("RGBA", (w * S, h * S), (*PUMA_Q_BLUE, 0))
+    blue_q.putalpha(q_hi)
+    hi.alpha_composite(blue_q)
 
-    PUMA_Q_BLUE = (52, 108, 190)
+    icon = hi.resize((w, h), Image.LANCZOS)
+    ip = icon.load()
     for y in range(h):
         for x in range(w):
-            a = disc_a[x, y] / 255.0
+            r, g, b, a = ip[x, y]
             if a == 0:
                 continue
-            t = q_a[x, y] / 255.0
-            fill = tuple(255 * (1 - t) + PUMA_Q_BLUE[c] * t for c in range(3))
             pin = op[x, y][:3]
             op[x, y] = (
-                *[int(round(pin[c] * (1 - a) + fill[c] * a)) for c in range(3)],
+                *[int(round(pin[c] * (1 - a / 255.0) + (r, g, b)[c] * a / 255.0)) for c in range(3)],
                 255,
             )
     return out
