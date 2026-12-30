@@ -1358,3 +1358,18 @@ Remaining Tiger work:
   `(86,138,195)`).  Final Tiger Extras MD5
   `10b729b830f9b5ed6ace620afa843bfe`, final Tiger AppKit MD5
   `10e0a6e709fe3772a2e00e8fb955b5dd`.
+
+## Dock running-app blue square (Jaguar + Tiger)
+
+- Symptom: newly-opened apps showed a faint blue square around the black
+  running-app triangle in the Dock on Jaguar and Tiger (not on Puma).
+- Cause: Jaguar/Tiger Dock.app contains a `__literal4` RGB constant
+  `(0.2549, 0.4118, 0.6667)` = `(65,105,170)/255` (absent from Puma's Dock)
+  blended at low alpha over the Dock background, producing `(151,172,201)`
+  on Jaguar / `(144,153,183)` on Tiger around the indicator.
+- Fix: `tools/patch_dock.py` and `tools/patch_dock_tiger.py` verify that
+  literal and zero it (file offset `0x2CFEC` Jaguar / `0x99318` Tiger).
+  Patched Dock MD5s: Jaguar `9fbb32e384af6edcec377c46a7f85e1a`,
+  Tiger `407acda53f2e4374d645688c4d9b4cad` (`deploylib.py` updated).
+  Verified in-place on both VMs (black triangle on plain pinstripes, no blue
+  square) and deployed to the real Tiger Mac.

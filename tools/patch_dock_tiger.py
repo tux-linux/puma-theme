@@ -398,6 +398,15 @@ def patch_binary(data: bytes) -> bytes:
         if got != expected:
             raise SystemExit(f"Unexpected instruction at Dock {va:#x}: {got:#x}")
         struct.pack_into(">I", d, fo, replacement)
+
+    # Remove the faint blue square Jaguar/Tiger draw behind the running-app
+    # triangle (absent on Puma).  This __literal4 RGB (65,105,170)/255 is
+    # blended at low alpha over the Dock background, producing the blue box.
+    BLUE_LIT_FO = 0x99318
+    vals = struct.unpack_from(">3f", d, BLUE_LIT_FO)
+    if any(abs(a - b) > 0.002 for a, b in zip(vals, (0.2549, 0.4118, 0.6667))):
+        raise SystemExit(f"Unexpected Dock running-indicator blue literal: {vals}")
+    struct.pack_into(">3f", d, BLUE_LIT_FO, 0.0, 0.0, 0.0)
     return bytes(d)
 
 
