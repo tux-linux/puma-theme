@@ -33,7 +33,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from build_search_widget_tiger import PUMA_ROWS, build_widget  # noqa: E402
+from build_search_widget_tiger import PUMA_CORNER, PUMA_ROWS, build_widget  # noqa: E402
 
 # Puma pxm#2063 (Menu Item Selected Fill) row colours, period 4.
 PUMA_BLUE_ROWS = [
@@ -75,25 +75,38 @@ def flat_rows(size: tuple[int, int], inactive: bool) -> Image.Image:
 
 
 def pressed_widget(normal_pinstriped: Image.Image, size: tuple[int, int], inactive: bool) -> Image.Image:
-    """Flat menu-bar pinstripes (like the Clock widget) + clean Q icon.
+    """Flat Puma blue pinstripes + clean Q icon + rounded top-right corner.
 
-    No blue square or blue gradient halo: the selected status item sits
-    directly on the same Puma grey/white menu-bar rows as the Clock item,
-    with just the white circle / blue Q from the normal widget.
+    No blue gradient square or gradient halo: the blue background is the
+    exact flat Puma pxm#2063 pinstripe rows.  The white circle / blue Q
+    pixels come from the normal pinstriped widget (no leftover blue halo),
+    and the 6x6 rounded top-right screen corner is preserved from
+    PUMA_CORNER (same as build_search_widget_tiger.py) so the selected
+    item never paints over the menu bar's rounded corner.
     """
     out = Image.new("RGBA", size)
     op = out.load()
     np_ = normal_pinstriped.convert("RGBA").load()
     w, h = size
     for y in range(h):
-        v = PUMA_ROWS[y % len(PUMA_ROWS)]
-        bg = (v, v, v)
+        gray_bg = PUMA_ROWS[y % len(PUMA_ROWS)]
+        blue = PUMA_BLUE_ROWS[y % 4]
+        if inactive:
+            r, g, b = blue
+            v = int(round(0.30 * r + 0.59 * g + 0.11 * b))
+            blue = (v, v + 2, v + 6)
         for x in range(w):
             p = np_[x, y]
-            if x < 34 and max(abs(p[0] - bg[0]), abs(p[1] - bg[1]), abs(p[2] - bg[2])) > 3:
-                op[x, y] = p  # white circle / blue Q / antialias against grey
+            if x < 34 and max(abs(p[0] - gray_bg), abs(p[1] - gray_bg), abs(p[2] - gray_bg)) > 3:
+                op[x, y] = p  # clean white circle / blue Q
             else:
-                op[x, y] = (*bg, 255)
+                op[x, y] = (*blue, 255)
+        # Rounded top-right menu-bar corner (same pixels as normal widget).
+        for y2, row in enumerate(PUMA_CORNER):
+            if y2 < h:
+                for i, v in enumerate(row):
+                    if 40 + i < w:
+                        op[40 + i, y2] = (v, v, v, 255)
     return out
 
 
