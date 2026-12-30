@@ -32,6 +32,18 @@ __text) and redirects the two `_drawCenteredVerticallyInRect:` calls in
 All code uses stack frames large enough for the PPC ABI linkage and parameter
 save areas, and preserves all caller arguments and callee-saved registers.
 
+Pressed default push button: on Jaguar (as on Tiger) a held default button
+renders light blue like a held normal button, whereas Puma renders it dark
+blue.  The rounded-bezel routine's main-thread pulse path fetches two image
+pairs (theme-image parts 1 and `state`) and picks/blends by heartbeat phase;
+a held default button phase-selects the light second pair.  Redirect the
+pulse path's second-pair fetches through cave entries C/D that force part 1
+(dark) whenever the tint variation is not 7 (the inactive/gray variation),
+so held default buttons render Puma's dark pressed appearance.  The
+heartbeat thread's cache-building path is untouched, so the unpressed
+default-button pulse still animates, and normal buttons (simple path) are
+unaffected.
+
 Usage:
   python3 tools/patch_appkit_jaguar.py \
       --input AppKit-jaguar --output AppKit-patched
@@ -44,7 +56,7 @@ import hashlib
 import struct
 
 EXPECTED_MD5 = "e374e82118f50ab695ede1174ef1c5f3"
-FINAL_MD5 = "57e878b4ad000168aff75b3e9391d285"
+FINAL_MD5 = "c343ba672eb9a54d21fbac72abbb8eba"
 
 TEXT_VMADDR = 0x93070000
 CAVE_VMADDR = 0x93070E70          # zero header padding between load cmds and __text
@@ -54,6 +66,14 @@ SITE_DIRECT = 0x931014B8          # bl objc_msgSend_stret (direct title draw)
 SITE_CACHED = 0x931012F4          # bl objc_msgSend_stret (locked NSImage title draw)
 ORIG_DIRECT_WORD = 0x482E2ED5     # bl 0x933e438c
 ORIG_CACHED_WORD = 0x482E3099     # bl 0x933e438c
+
+# Rounded-bezel main-thread pulse path: second-pair theme-image fetches
+# (caps via wrapper A, fill via wrapper B).  At these sites r3=kind,
+# r4=state, r5/r6=tint variation (r6 for A, r5 for B).
+SITE_PULSE_CAPS = 0x93105B10      # bl 0x9339d93c (wrapper A)
+SITE_PULSE_FILL = 0x93105B24      # bl 0x9339dbdc (wrapper B)
+WRAPPER_A = 0x9339D93C
+WRAPPER_B = 0x9339DBDC
 
 # Original (unslid) virtual addresses inside Jaguar AppKit.
 OBJC_MSGSEND = 0x933E41B8         # __picsymbol_stub for _objc_msgSend
@@ -304,6 +324,24 @@ def build_cave() -> tuple[bytes, dict[str, int]]:
     a.emit(mtlr(0))
     a.emit(blr_word())
 
+    # Entry C: pulse-path second-pair caps fetch (wrapper A).  Force the
+    # dark part 1 unless this is the inactive/gray variation (7).
+    a.label("caveC")
+    a.emit(cmpwi(6, 7))
+    a.beq("C_done")
+    a.emit(addi(4, 0, 1))
+    a.label("C_done")
+    a.branch("b", WRAPPER_A)
+
+    # Entry D: pulse-path second-pair fill fetch (wrapper B); the tint
+    # variation arrives in r5 here.
+    a.label("caveD")
+    a.emit(cmpwi(5, 7))
+    a.beq("D_done")
+    a.emit(addi(4, 0, 1))
+    a.label("D_done")
+    a.branch("b", WRAPPER_B)
+
     return a.finish(), a.labels
 
 
@@ -361,6 +399,10 @@ def patch(data: bytes) -> bytes:
     for addr, expected, label in (
         (SITE_DIRECT, ORIG_DIRECT_WORD, "direct title call"),
         (SITE_CACHED, ORIG_CACHED_WORD, "cached title call"),
+        (SITE_PULSE_CAPS, bl_word(SITE_PULSE_CAPS, WRAPPER_A),
+         "pulse-path caps fetch"),
+        (SITE_PULSE_FILL, bl_word(SITE_PULSE_FILL, WRAPPER_B),
+         "pulse-path fill fetch"),
     ):
         word = struct.unpack_from(">I", data, addr - TEXT_VMADDR)[0]
         if word != expected:
@@ -413,6 +455,14 @@ def patch(data: bytes) -> bytes:
     struct.pack_into(
         ">I", out, SITE_CACHED - TEXT_VMADDR,
         bl_word(SITE_CACHED, labels["caveB"]),
+    )
+    struct.pack_into(
+        ">I", out, SITE_PULSE_CAPS - TEXT_VMADDR,
+        bl_word(SITE_PULSE_CAPS, labels["caveC"]),
+    )
+    struct.pack_into(
+        ">I", out, SITE_PULSE_FILL - TEXT_VMADDR,
+        bl_word(SITE_PULSE_FILL, labels["caveD"]),
     )
     result = bytes(out)
     got = hashlib.md5(result).hexdigest()

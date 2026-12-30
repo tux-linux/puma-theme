@@ -1276,26 +1276,53 @@ Remaining Tiger work:
   `deploy.py jaguar` cycle: active and inactive corners smooth, titlebar
   neutral Puma grey.
 
-## Pressed default push button (Tiger)
+## Pressed default push button (Tiger and Jaguar)
 
-- Symptom: on Tiger 10.4.11 pressing a pulsing default button (and a normal
-  push button) turned it lighter blue, whereas Puma (and patched Jaguar)
-  turns it a darker blue with a dark navy rim.
-- Cause: Puma's 4-state Aqua push-button pxm# layout is
-  `0=normal, 1=pulse light, 2=disabled, 3=pressed dark`; Tiger's 5-state
-  layout uses `state 1` for normal pressed and `3/4` for default/pulse.
-  Copying Puma frames in order (`[0,1,2,3,3]`) placed Puma's light pulse
-  art in Tiger's pressed slots.
-- Fix: `tools/build_extras_tiger.py` reorders 4→5-state push-button frames
-  as `PUSH_STATES = [0, 3, 2, 3, 1]` (dark pressed in slots 1/3, light
-  pulse in slot 4).  New Tiger Extras MD5
-  `f7a4ed5bd7ae327bb1f329be6d34b873` (was
-  `02efab5b0a3d21a3b5f0dad86bc131ff`); `deploylib.py` updated.
-- Verified live on the Tiger VM with an NSButton probe window: pressed
-  default and normal push buttons now render Puma's dark blue; unpressed
-  default button keeps the Puma pulse.  Jaguar's pressed default button
-  was verified identical to Puma with the same probe (no Jaguar change
-  needed).
+- Symptom: on both Tiger 10.4.11 and Jaguar 10.2, pressing a pulsing
+  default button (e.g. AquaTeX prefs "Save") rendered the same light blue
+  as a held normal button (e.g. "Cancel"), whereas Puma renders a held
+  default button dark blue with a dark navy rim.  (An earlier version of
+  this entry claimed Jaguar was already correct; that verification used
+  screenshots taken after mouse release because the Puma/Jaguar SSH shell
+  waited on background jobs.  Re-tested with truly asynchronous holds,
+  Jaguar is wrong in the same way as Tiger.)
+- Cause (shared): AppKit's rounded-bezel routine fetches theme images by
+  (kind, part, tint variation).  Part 1 maps to Puma pxm frame 3 (dark
+  pressed), part 2 to frame 1 (light pressed/pulse); the first fetch pair
+  in the default-button pulse path is hardcoded to part 1, the second
+  pair uses the computed `state`.  A held normal button resolves to
+  part 2 (light, correct), but a held default button also ends up drawing
+  part 2 / the light pair: on Tiger the default-pressed branch drew
+  part 1 and then overpainted it with part 2; on Jaguar the main-thread
+  pulse path phase-selects/blends toward the light second pair for a held
+  default button.  Simple resource remapping cannot fix this alone,
+  because then held normal buttons would turn dark as well (an earlier
+  Tiger-only reorder `[0,3,2,3,1]` did exactly that and was wrong for
+  "Cancel").
+- Fix (Tiger): `tools/build_extras_tiger.py` keeps both pressed states in
+  their own slots, `PUSH_STATES = [0, 1, 2, 3, 3]` (slot 1 = Puma frame 1
+  light, slot 3 = Puma frame 3 dark; new Tiger Extras MD5
+  `02efab5b0a3d21a3b5f0dad86bc131ff`), and `tools/patch_appkit_tiger.py`
+  forces the default-pressed branch's two later theme-image lookups
+  (`mr r4,r29` at `0x93823C5C`/`0x93823C74` -> `li r4,1`) to part 1 so the
+  dark art is not overpainted.  New Tiger AppKit MD5s:
+  `7e57d3e4c6ee523f6f86d848696a220b` (VM build) and
+  `241721ec29aaa87640dbcf9865b8ff8f` (real-Mac build).
+- Fix (Jaguar): `tools/patch_appkit_jaguar.py` (existing text-shadow cave
+  tool) additionally redirects the pulse path's second-pair fetches
+  (`0x93105B10` caps / `0x93105B24` fill) through cave entries C/D, which
+  force part 1 whenever the tint variation is not 7 (the inactive/gray
+  variation).  The heartbeat thread's cache-building path is untouched,
+  so the unpressed default pulse still animates; normal buttons use the
+  simple path and are unaffected.  New Jaguar AppKit MD5
+  `c343ba672eb9a54d21fbac72abbb8eba` (was
+  `57e878b4ad000168aff75b3e9391d285`); Jaguar Extras unchanged.
+  `scripts/deploylib.py` updated for all of the above.
+- Verified live on the Tiger and Jaguar VMs with NSButton probe windows
+  and AquaTeX prefs: held Cancel matches Puma's light-blue pixels
+  exactly and held Save matches Puma's dark-blue pixels exactly on both
+  systems; unpressed default pulse, normal buttons, and inactive-window
+  appearance are unchanged.
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 

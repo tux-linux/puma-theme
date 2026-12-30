@@ -58,8 +58,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "10e0a6e709fe3772a2e00e8fb955b5dd",
-    "3a0b176dd3e8cea67364f9b3248088d0": "99599453f7bd8429a692822978a72834",
+    "fc21c17e608a4e81d9fc995e9340b76e": "7e57d3e4c6ee523f6f86d848696a220b",
+    "3a0b176dd3e8cea67364f9b3248088d0": "241721ec29aaa87640dbcf9865b8ff8f",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -108,7 +108,19 @@ IS_OPAQUE_ENTRY = 0x937CDC38  # -[NSWindow isOpaque]: return 0
 IS_OPAQUE_WORDS = (0x7C0802A6, 0xBFC1FFF8)
 LI_R5_ZERO = 0x38A00000
 LI_R3_ZERO = 0x38600000
+LI_R4_ONE = 0x38800001
 BLR_WORD = 0x4E800020
+
+# Default pressed push-button variation: AppKit's default-button pressed path
+# looks up theme image part 1 (Puma/Tiger state 3 = dark pressed) and then
+# part 2 (state 1 = light pressed) over it, so both normal-pressed and
+# default-pressed render identically light on Tiger.  Force the two later
+# lookups (second A/B theme-image lookups) to use part 1 as well, keeping the
+# dark pressed appearance for default buttons while normal buttons stay light.
+DEFAULT_PRESSED_PART_SITES = {
+    0x93823C5C: 0x7FA4EB78,  # mr r4, r29
+    0x93823C74: 0x7FA4EB78,  # mr r4, r29
+}
 
 # Fitted against Puma's button-title shadow fringe (see PORTING-LOG).
 SHADOW_DX = 0.0
@@ -411,6 +423,12 @@ def patch(data: bytes) -> bytes:
         if got != expected:
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
         struct.pack_into(">I", out, fo, LI_R5_ZERO)
+    for va, expected in DEFAULT_PRESSED_PART_SITES.items():
+        fo = va - TEXT_VMADDR
+        got = struct.unpack_from(">I", out, fo)[0]
+        if got != expected:
+            raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
+        struct.pack_into(">I", out, fo, LI_R4_ONE)
     fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
     got = struct.unpack_from(">II", out, fo)
     if got != IS_OPAQUE_WORDS:

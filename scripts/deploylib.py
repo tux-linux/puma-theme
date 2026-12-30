@@ -178,7 +178,7 @@ TARGETS_JAGUAR = [
         "backup": "AppKit.jaguar-orig",
         "mode": "755",
         "orig_md5": "e374e82118f50ab695ede1174ef1c5f3",
-        "final_md5": "57e878b4ad000168aff75b3e9391d285",
+        "final_md5": "c343ba672eb9a54d21fbac72abbb8eba",
     },
     {
         "key": "Extras",
@@ -386,9 +386,11 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        # Puma button-state reorder for Tiger's 5-state push buttons
-        # (pressed dark blue, pulse light blue); see build_extras_tiger.py.
-        "final_md5": "10b729b830f9b5ed6ace620afa843bfe",
+        # Puma button states kept in their own slots (slot 1 = light
+        # pressed, slot 3 = dark default-pressed) plus the AppKit patch
+        # that stops the default-pressed path overpainting dark with
+        # light; see build_extras_tiger.py / patch_appkit_tiger.py.
+        "final_md5": "02efab5b0a3d21a3b5f0dad86bc131ff",
     },
     {
         "key": "HIServices",
@@ -406,7 +408,7 @@ TARGETS_TIGER = [
         "backup": "AppKit.tiger-orig",
         "mode": "755",
         "orig_md5": "fc21c17e608a4e81d9fc995e9340b76e",
-        "final_md5": "10e0a6e709fe3772a2e00e8fb955b5dd",
+        "final_md5": "7e57d3e4c6ee523f6f86d848696a220b",
     },
     # LucidaGrande intentionally not deployed on Tiger: Puma's 10.1 dfont
     # (even with OS/2/gasp grafted) is not fully ATS-compatible on 10.4.11 and
@@ -539,12 +541,12 @@ PROFILES = {
 # AppKit MD5 selects the right orig/final MD5s for deploy/verify/revert.
 TIGER_VARIANTS = {
     "fc21c17e608a4e81d9fc995e9340b76e": {
-        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "10e0a6e709fe3772a2e00e8fb955b5dd"),
+        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "7e57d3e4c6ee523f6f86d848696a220b"),
         "HIToolbox": ("b5ef577a795a6989822ff13f308caf1f", "cad909c19364756d44941c20b5b6a6aa"),
         "HIServices": ("72767d454338161b416698ff3d23b94e", "72767d454338161b416698ff3d23b94e"),
     },
     "3a0b176dd3e8cea67364f9b3248088d0": {
-        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "99599453f7bd8429a692822978a72834"),
+        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "241721ec29aaa87640dbcf9865b8ff8f"),
         "HIToolbox": ("a9a2b40c1e24a7ffbfc8fb2043f776fd", "1e48707984c2613ca4c0bc6f5c28b55a"),
         "HIServices": ("6308e2380053a5f1d45144565b76ffc4", "6308e2380053a5f1d45144565b76ffc4"),
     },

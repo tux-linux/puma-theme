@@ -74,13 +74,15 @@ CONTROL_RE = re.compile(
     r"frame|scroll|placard|background",
     re.I,
 )
-# Puma's 4-state Aqua push buttons: 0=normal, 1=blue pulse (light),
-# 2=disabled, 3=pressed (dark blue).  Tiger's 5-state layout uses
-# 0=normal, 1=pressed (light blue in Tiger stock), 2=disabled, 3/4=pulse
-# (dark blue in Tiger stock).  Copying Puma states as [0,1,2,3,3] therefore
-# made pressed default buttons LIGHT blue instead of Puma's dark pressed blue,
-# and made the pulse dark.  Reorder to [0,3,2,1,1] to match Puma in both.
-PUSH_STATES = [0, 3, 2, 1, 3]
+# Puma's 4-state Aqua push buttons: 0=normal gray, 1=light blue (normal
+# pressed / default pulse light), 2=disabled, 3=dark blue (default pressed /
+# default pulse dark).  Tiger's 5-state slots used by AppKit are 0=normal,
+# 1=light pressed (normal buttons and default pulse light), 2=disabled,
+# 3=dark pressed/default pulse dark, 4=unused duplicate dark.  Keep both
+# pressed states in their own slots; the accompanying AppKit patch stops the
+# default-pressed path from overpainting the dark part 1 with the light
+# part 2, so Cancel-held stays light and Save-held stays dark like Puma.
+PUSH_STATES = [0, 1, 2, 3, 3]
 
 
 def md5_bytes(data: bytes) -> str:
