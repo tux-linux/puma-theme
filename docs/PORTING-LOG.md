@@ -1330,6 +1330,48 @@ Remaining Tiger work:
   on both systems; unpressed default pulse, normal buttons, and
   inactive-window appearance are unchanged.
 
+## Tab view tabs (Tiger)
+
+- Symptom: NSTabView tabs on Tiger (patched) rendered as flat segmented
+  pills side by side with no overlap and no raised selected tab, whereas
+  Puma (and Jaguar) render raised overlapping tabs with the selected tab
+  in front, taller, blue.  (AquaTeX's prefs tab row is left-aligned by
+  its `_layoutTabs` nudge on every OS; the OS default is centered tabs.
+  The shape/geometry difference is separate from that alignment trick.)
+- Cause: Tiger's AppKit tab drawing changed from the Puma/Jaguar style
+  to segmented tabs: `_drawThemeTab:withState:inRect:` passes theme
+  kind 138 (SegTab resources) instead of 106 (Foreground Tab) / 107
+  (Secondary Tab), with different fetch subfields and a third
+  separator fetch; `_tabHeight` caches `_endTabWidth` 9/8/7 instead of
+  12/10/12, `_maxOverlap` 0 instead of 5, and `_tabHeight` 24/20/15
+  instead of 25/19/25.  The tab artwork itself is identical across
+  releases (same pxm geometry); Tiger's fetch table still contains the
+  kind 106/107 entries.
+- Fix: `tools/patch_appkit_tiger.py` changes the tab kind base in
+  `_drawThemeTab:withState:inRect:` from 138 to 106 (two sites),
+  restores `_tabHeight`'s constants to the Jaguar values, and redirects
+  the three tab-image fetches through cave entries that pass
+  Jaguar-style arguments (subfield 0x200; variation 1 for foreground,
+  0 for secondary; third fetch reuses the caps image).  New Tiger
+  AppKit MD5s: `1753e3c312bafe74e208e38969bb1ce8` (VM build) and
+  `13fe14f30dba4bffc7c503f63a320cc0` (real-Mac build); Extras
+  unchanged (tab resources were already identical; Tiger's extra
+  SegTab resources are simply no longer used by NSTabView).
+- Verified live on the Tiger VM (NSTabView probe window and AquaTeX
+  prefs): tabs are now raised and overlapping with a blue selected tab
+  in front like Puma; tab rects measured at runtime match Jaguar's
+  x/widths/overlap exactly (92/180/271, widths 93/96/57 for the probe
+  labels, overlap 5).  Button fixes re-verified unaffected.
+- Remaining known diffs (not yet pixel-exact): the tab pane border
+  (Tiger draws a rounded-rect box; Puma/Jaguar draw a flat pane fill
+  with a blue Tab Pane Bar rule under the tabs and a drop shadow),
+  a ~4px tab-rect y offset (Tiger stores rect y=5 vs Jaguar 0, so caps
+  extend a few px below the pane top line), and unselected-tab fill
+  shading.  Fixing the pane border means replacing Tiger's
+  `_drawThemeBezelBorder:inRect:` drawing (direct bezier borders, no
+  Tab Pane Bar fetches) with Jaguar-style bar drawing; left for a
+  follow-up.
+
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
 - Symptom: right after `deploy.py tiger` (from a clean snapshot), the first

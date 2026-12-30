@@ -25,6 +25,18 @@ title drawing funnels through, so this tool wraps that instead:
     CoreGraphics/libobjc entry points through the __picsymbolstub1
     stubs, so the cave works under dyld slide.
 
+In addition, the patch restores Puma/Jaguar tab geometry and art:
+Tiger's NSTabView draws segmented pills (theme kind 138, no tab
+overlap, flat selected tab) instead of Puma's raised foreground/
+secondary tabs (kind 106, overlapping, selected tab taller).  The
+patch changes the tab kind base in _drawThemeTab:withState:inRect:
+from 138 to 106, restores _tabHeight's cached metrics to the Jaguar
+values (_endTabWidth 12/10, _maxOverlap 5, _tabHeight 25/19), and
+redirects the three theme-image fetches in _drawThemeTab through
+cave entries that pass Jaguar-style arguments (subfield 0x200,
+variation 1 for foreground kind 106, 0 for secondary kind 107; the
+third fetch reuses the caps image, as Jaguar does).
+
 In addition, the patch makes a held default push button render
 Puma's dark pressed appearance: the rounded-bezel pulse path's
 second-pair theme-image fetches are redirected through cave entries
@@ -66,8 +78,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "98af49a6491edbd5e52c4c258f4747fc",
-    "3a0b176dd3e8cea67364f9b3248088d0": "a5d2b1180345a7d340f110c99b32f1e2",
+    "fc21c17e608a4e81d9fc995e9340b76e": "1753e3c312bafe74e208e38969bb1ce8",
+    "3a0b176dd3e8cea67364f9b3248088d0": "13fe14f30dba4bffc7c503f63a320cc0",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -129,6 +141,30 @@ BLR_WORD = 0x4E800020
 # stay light and a paused default button (variation 7, part 0) stays light
 # unselected like Puma.  At the fetch sites r3=kind, r4=part/state,
 # r6=tint variation (caps/wrapper A) or r5=tint variation (fill/wrapper B).
+# NSTabView tab metrics/kind (see docstring): Tiger uses segmented tab
+# kind 138 with _maxOverlap 0 and smaller end-tab widths/heights;
+# restore Puma/Jaguar kind 106 and metrics.
+TAB_WORD_SITES = {
+    0x93996B8C: (0x3BDE008A, 0x3BDE006A),  # _drawThemeTab: addi r30,r30,138 -> 106
+    0x93996CB0: (0x3BC0008A, 0x3BC0006A),  # _drawThemeTab: li r30,138 -> 106
+    0x9395476C: (0x38000000, 0x38000005),  # _tabHeight: _maxOverlap = 5
+    0x93954774: (0x38400007, 0x3840000C),  # _tabHeight: _endTabWidth (bottom) = 12
+    0x93954784: (0x69200001, 0x2C090001),  # cmpwi r9,1 (replaces xori r0,r9,1)
+    0x93954788: (0x7C0000D0, 0x3882000A),  # li r2,10 (replaces neg r0,r0)
+    0x9395478C: (0x54020FFE, 0x41820008),  # beq +8 (replaces srwi r2,r0,31)
+    0x93954790: (0x38420008, 0x3882000C),  # li r2,12 (replaces addi r2,r2,8)
+    0x939547A0: (0x3800000F, 0x38000019),  # _tabHeight (bottom) = 25
+    0x939547AC: (0x38000014, 0x38000013),  # _tabHeight (EW) = 19
+    0x939547B4: (0x38000018, 0x38000019),  # _tabHeight (top) = 25
+}
+
+# _drawThemeTab tab-image fetches (fill, caps, caps2) and their wrappers.
+SITE_TAB_FILL = 0x93996BC0
+SITE_TAB_CAPS = 0x93996C04
+SITE_TAB_CAPS2 = 0x93996CF8
+TAB_FILL_WRAPPER = 0x93996D58
+TAB_CAPS_WRAPPER = 0x93996D7C
+
 SITE_PULSE_CAPS = 0x93823C70  # bl wrapper A (theme-image caps fetch)
 SITE_PULSE_FILL = 0x93823C84  # bl wrapper B (theme-image fill fetch)
 WRAPPER_A = 0x93823F00
@@ -411,6 +447,44 @@ def build_cave() -> bytes:
     a.emit(addi(4, 0, 1))
     a.label("caveD_done")
     a.branch("b", WRAPPER_B)
+    # Cave E: _drawThemeTab fill fetch.  Jaguar passes subfield 0x200 in
+    # r5 and variation (1=foreground, 0=secondary) in r6.
+    a.label("caveE")
+    a.emit(addi(5, 0, 0x200))
+    a.emit(cmpwi(3, 107))
+    a.beq("caveE_sec")
+    a.emit(addi(6, 0, 1))
+    a.b("caveE_done")
+    a.label("caveE_sec")
+    a.emit(addi(6, 0, 0))
+    a.label("caveE_done")
+    a.branch("b", TAB_FILL_WRAPPER)
+    # Cave F: _drawThemeTab caps fetch.  Jaguar passes subfield 0x200 in
+    # r6 and variation in r7.
+    a.label("caveF")
+    a.emit(addi(6, 0, 0x200))
+    a.emit(cmpwi(3, 107))
+    a.beq("caveF_sec")
+    a.emit(addi(7, 0, 1))
+    a.b("caveF_done")
+    a.label("caveF_sec")
+    a.emit(addi(7, 0, 0))
+    a.label("caveF_done")
+    a.branch("b", TAB_CAPS_WRAPPER)
+    # Cave G: _drawThemeTab third fetch.  Tiger's segmented style fetches
+    # a separate right-end/separator image (subfields 0x1000/0x6000);
+    # Jaguar draws the same caps image at both ends, so fetch caps again.
+    a.label("caveG")
+    a.emit(addi(5, 0, 0))
+    a.emit(addi(6, 0, 0x200))
+    a.emit(cmpwi(3, 107))
+    a.beq("caveG_sec")
+    a.emit(addi(7, 0, 1))
+    a.b("caveG_done")
+    a.label("caveG_sec")
+    a.emit(addi(7, 0, 0))
+    a.label("caveG_done")
+    a.branch("b", TAB_CAPS_WRAPPER)
     literals = b"".join(
         struct.pack(">f", v) for v in (SHADOW_DX, SHADOW_DY, SHADOW_BLUR, SHADOW_ALPHA, 0.0)
     )
@@ -461,6 +535,22 @@ def patch(data: bytes) -> bytes:
         if got != bl_word(va, wrapper):
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
         struct.pack_into(">I", out, fo, bl_word(va, cave_labels[cave_label]))
+    for va, wrapper, cave_label in (
+        (SITE_TAB_FILL, TAB_FILL_WRAPPER, "caveE"),
+        (SITE_TAB_CAPS, TAB_CAPS_WRAPPER, "caveF"),
+        (SITE_TAB_CAPS2, TAB_CAPS_WRAPPER, "caveG"),
+    ):
+        fo = va - TEXT_VMADDR
+        got = struct.unpack_from(">I", out, fo)[0]
+        if got != bl_word(va, wrapper):
+            raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
+        struct.pack_into(">I", out, fo, bl_word(va, cave_labels[cave_label]))
+    for va, (expected, new_word) in TAB_WORD_SITES.items():
+        fo = va - TEXT_VMADDR
+        got = struct.unpack_from(">I", out, fo)[0]
+        if got != expected:
+            raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
+        struct.pack_into(">I", out, fo, new_word)
     fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
     got = struct.unpack_from(">II", out, fo)
     if got != IS_OPAQUE_WORDS:
