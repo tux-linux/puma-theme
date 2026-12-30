@@ -21,6 +21,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
+    apply_tiger_variant,
     DYLD_PRECACHE_LINES,
     Remote,
     SPOTLIGHT_DISABLE_LINES,
@@ -202,6 +203,7 @@ def main() -> int:
     remote = Remote(cfg, args.config)
 
     print(f"Target: {profile['name']} ({args.host})")
+    apply_tiger_variant(remote, cfg)
     print("Restoring pristine target files from backups...")
     out = remote.sudo_sh(make_revert_script(cfg), timeout=300)
     sys.stdout.write(out.decode("utf-8", "replace"))

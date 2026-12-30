@@ -70,8 +70,12 @@ import argparse
 import hashlib
 import struct
 
-EXPECTED_MD5 = "b5ef577a795a6989822ff13f308caf1f"
-PATCHED_MD5 = "cad909c19364756d44941c20b5b6a6aa"
+# Two security-updated Tiger 10.4.11 HIToolbox builds share identical __text;
+# only Mach-O header metadata differs.
+OUTPUT_BY_INPUT = {
+    "b5ef577a795a6989822ff13f308caf1f": "cad909c19364756d44941c20b5b6a6aa",
+    "a9a2b40c1e24a7ffbfc8fb2043f776fd": "1e48707984c2613ca4c0bc6f5c28b55a",
+}
 
 TEXT_BASE = 0x932a5000
 CAVE_VA = 0x932a6200
@@ -470,11 +474,12 @@ def cave3_code() -> bytes:
 
 def patch(data: bytes) -> bytes:
     got = md5_bytes(data)
-    if got != EXPECTED_MD5:
+    if got not in OUTPUT_BY_INPUT:
         raise SystemExit(
             f"Unexpected Tiger 10.4.11 HIToolbox MD5 {got} "
-            f"(expected {EXPECTED_MD5})"
+            f"(expected one of {list(OUTPUT_BY_INPUT)})"
         )
+    expected_final = OUTPUT_BY_INPUT[got]
     code = cave_code()
     code2 = cave2_code()
     code3 = cave3_code()
@@ -522,8 +527,8 @@ def patch(data: bytes) -> bytes:
 
     patched = bytes(out)
     got = md5_bytes(patched)
-    if got != PATCHED_MD5:
-        raise SystemExit(f"Patched HIToolbox MD5 {got} (expected {PATCHED_MD5})")
+    if got != expected_final:
+        raise SystemExit(f"Patched HIToolbox MD5 {got} (expected {expected_final})")
     return patched
 
 

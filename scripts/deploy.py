@@ -29,6 +29,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
+    apply_tiger_variant,
     CLOCK_BUNDLE,
     CLOCK_BUNDLE_TIGER,
     DOCK_BUNDLE,
@@ -510,6 +511,7 @@ def main() -> int:
 
     remote = Remote(cfg, args.config)
     print(f"Target: {profile['name']} ({args.host})")
+    apply_tiger_variant(remote, cfg)
     print("Fetching pristine target originals (or verifying backups)...")
     remote.fetch_pristine_originals(orig_dir, profile)
 

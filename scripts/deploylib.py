@@ -508,6 +508,56 @@ PROFILES = {
     },
 }
 
+# Tiger 10.4.11 has two security-updated system builds whose __text is
+# byte-identical but whose Mach-O header metadata (and thus MD5s) differs.
+# Variant 1 is the earlier security update (VM snapshot), variant 2 is the
+# Combo/2007-007 fully-updated build (real PowerBook G4).  Detection via
+# AppKit MD5 selects the right orig/final MD5s for deploy/verify/revert.
+TIGER_VARIANTS = {
+    "fc21c17e608a4e81d9fc995e9340b76e": {
+        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "10e0a6e709fe3772a2e00e8fb955b5dd"),
+        "HIToolbox": ("b5ef577a795a6989822ff13f308caf1f", "cad909c19364756d44941c20b5b6a6aa"),
+        "HIServices": ("72767d454338161b416698ff3d23b94e", "72767d454338161b416698ff3d23b94e"),
+    },
+    "3a0b176dd3e8cea67364f9b3248088d0": {
+        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "99599453f7bd8429a692822978a72834"),
+        "HIToolbox": ("a9a2b40c1e24a7ffbfc8fb2043f776fd", "1e48707984c2613ca4c0bc6f5c28b55a"),
+        "HIServices": ("6308e2380053a5f1d45144565b76ffc4", "6308e2380053a5f1d45144565b76ffc4"),
+    },
+}
+
+
+def apply_tiger_variant(remote: "Remote", cfg: dict[str, str]) -> str:
+    """Select Tiger orig/final MD5s matching the guest's system build."""
+    profile = get_profile(cfg)
+    if profile["key"] != "tiger":
+        return ""
+    backup_dir = cfg.get("BACKUP_DIR", "/var/backups")
+    out = remote.sudo_sh(
+        f"md5 -q /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit "
+        f"{backup_dir}/AppKit.tiger-orig 2>/dev/null || true\n",
+        timeout=60,
+    )
+    variant = None
+    for h in out.decode("utf-8", "replace").split():
+        if h in TIGER_VARIANTS:
+            variant = TIGER_VARIANTS[h]
+            break
+    if variant is None:
+        raise SystemExit(
+            "Unknown Tiger 10.4.11 AppKit build (MD5s: "
+            + " ".join(out.decode().split())
+            + "); patch tools must be ported to this system version."
+        )
+    for t in profile["targets"]:
+        if t["key"] in variant:
+            orig, final = variant[t["key"]]
+            t["orig_md5"] = orig
+            t["final_md5"] = final
+    print(f"Tiger variant: AppKit {out.decode().split()[0]}")
+    return out.decode().split()[0]
+
+
 PROFILE_ALIASES = {
     "jaguar": "jaguar",
     "10.2": "jaguar",

@@ -55,8 +55,12 @@ import argparse
 import hashlib
 import struct
 
-EXPECTED_MD5 = "fc21c17e608a4e81d9fc995e9340b76e"
-FINAL_MD5 = "10e0a6e709fe3772a2e00e8fb955b5dd"
+# Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
+# only Mach-O header metadata (UUID/timestamps/version) differs.
+OUTPUT_BY_INPUT = {
+    "fc21c17e608a4e81d9fc995e9340b76e": "10e0a6e709fe3772a2e00e8fb955b5dd",
+    "3a0b176dd3e8cea67364f9b3248088d0": "99599453f7bd8429a692822978a72834",
+}
 
 TEXT_VMADDR = 0x93789000
 CAVE_VMADDR = 0x9378a280  # header padding zero run (file offset 0x1280)
@@ -381,10 +385,12 @@ def build_cave() -> bytes:
 
 def patch(data: bytes) -> bytes:
     got = md5_bytes(data)
-    if got != EXPECTED_MD5:
+    if got not in OUTPUT_BY_INPUT:
         raise SystemExit(
-            f"Unexpected Tiger 10.4.11 AppKit MD5 {got} (expected {EXPECTED_MD5})"
+            f"Unexpected Tiger 10.4.11 AppKit MD5 {got} "
+            f"(expected one of {list(OUTPUT_BY_INPUT)})"
         )
+    expected_final = OUTPUT_BY_INPUT[got]
     code = build_cave()
     out = bytearray(data)
     if out[CAVE_FO : CAVE_FO + len(code)] != b"\0" * len(code):
@@ -412,8 +418,8 @@ def patch(data: bytes) -> bytes:
     struct.pack_into(">II", out, fo, LI_R3_ZERO, BLR_WORD)
     patched = bytes(out)
     got = md5_bytes(patched)
-    if got != FINAL_MD5:
-        raise SystemExit(f"Patched AppKit MD5 {got} (expected {FINAL_MD5})")
+    if got != expected_final:
+        raise SystemExit(f"Patched AppKit MD5 {got} (expected {expected_final})")
     return patched
 
 
