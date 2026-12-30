@@ -50,7 +50,8 @@ SEG_SIZE = 0x1000
 
 # Symbols in tools/dock_cave.c after compiling with Puma cc -O2 -fno-pic -c.
 FILL_MIDDLE_OFF = 0x2B0
-FILL_OVERLAY2_OFF = 0x4EC
+FILL_OVERLAY2_OFF = 0x504
+FILL_INDICATOR_OFF = 0x710
 
 # tools/dock_cave.c .text (1416 bytes); no relocations, no .const references.
 CAVE_CODE_B64 = (
@@ -66,21 +67,45 @@ CAVE_CODE_B64 = (
     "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"
-    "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"
+    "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"
 )
-CAVE_CODE_SHA256 = "6930fb8a34fa36010aee97c73d9a4d4c9830490c9d5068d1debdbfe5543e6d96"
+CAVE_CODE_SHA256 = "a1b5944084f8be9fccad89a308c76fcb7ab16152e9a878e3cb48534d2f353f13"
 
 PNG_ALPHA = 140  # round(0.55 * 255), Puma's Dock pattern alpha
 
@@ -267,7 +292,7 @@ def patch_binary(data: bytes) -> bytes:
             f"(expected {ORIG_DOCK_MD5})"
         )
     code = base64.b64decode(CAVE_CODE_B64)
-    if len(code) != 1416 or hashlib.sha256(code).hexdigest() != CAVE_CODE_SHA256:
+    if len(code) != 2784 or hashlib.sha256(code).hexdigest() != CAVE_CODE_SHA256:
         raise SystemExit("Embedded Dock cave code does not match source build")
     d = bytearray(data)
     ncmds, sizeofcmds = struct.unpack_from(">II", d, 16)
@@ -296,9 +321,9 @@ def patch_binary(data: bytes) -> bytes:
     page = bytearray(SEG_SIZE)
     page[: len(code)] = code
     for off, path in (
-        (0x800, "/System/Library/CoreServices/Dock.app/Contents/Resources/middle.png"),
-        (0x880, "/System/Library/CoreServices/Dock.app/Contents/Resources/left.png"),
-        (0x900, "/System/Library/CoreServices/Dock.app/Contents/Resources/right.png"),
+        (0xC00, "/System/Library/CoreServices/Dock.app/Contents/Resources/middle.png"),
+        (0xC80, "/System/Library/CoreServices/Dock.app/Contents/Resources/left.png"),
+        (0xD00, "/System/Library/CoreServices/Dock.app/Contents/Resources/right.png"),
     ):
         raw = path.encode()
         page[off : off + len(raw)] = raw
@@ -310,12 +335,12 @@ def patch_binary(data: bytes) -> bytes:
         (0x6548, 0x480249C1, enc_bl(0x6548, SEG_VA + FILL_MIDDLE_OFF)),
         (0x68D0, 0x48024625, 0x60000000),  # nop old inner overlay fill
         (0x6B64, 0x48024391, enc_bl(0x6B64, SEG_VA + FILL_OVERLAY2_OFF)),
-        # Remove the white 0.4 copy-fill highlight rectangle drawn around the
-        # running-app indicator triangle (visible as a blue square on our
-        # translucent Puma background, absent on Puma).  This NOPs the
-        # CGContextFillRect calls in both indicator highlight paths.
-        (0x8D1C, 0x480221ED, 0x60000000),
-        (0xBB4C, 0x4801F3BD, 0x60000000),
+        # Repaint the running-indicator rectangle with the Puma background
+        # layers instead of Dock's white 0.4 copy fill (which shows as a blue
+        # square on our translucent background) or leaving it unpainted (which
+        # retains the black triangle after an app quits).
+        (0x8D1C, 0x480221ED, enc_bl(0x8D1C, SEG_VA + FILL_INDICATOR_OFF)),
+        (0xBB4C, 0x4801F3BD, enc_bl(0xBB4C, SEG_VA + FILL_INDICATOR_OFF)),
     ]
     for va, expected, replacement in patches:
         fo = va - 0x1000

@@ -1370,11 +1370,15 @@ Remaining Tiger work:
   alpha with white@40%, which composites over the desktop wallpaper as a
   bluish square. The earlier `__literal4` `(0.2549, 0.4118, 0.6667)` zeroing
   was a misdiagnosis and is removed.
-- Fix: `tools/patch_dock.py` and `tools/patch_dock_tiger.py` verify and NOP
-  the indicator highlight `CGContextFillRect` calls (Jaguar `0x8D1C` and
-  `0xBB4C`; Tiger `0x13668` and `0x1D26C`). Patched Dock MD5s: Jaguar
-  `47654cf67772b690c3f98aadc3f043e7`, Tiger
-  `b5c21ba96eb06ecbfd9baa16762b5870` (`deploylib.py` updated).
-  Verified in-place on both VMs (black triangle on plain pinstripes, no blue
-  square), then deployed to the real Tiger Mac and verified via fresh-launch
-  screenshot.
+- Fix: `tools/patch_dock.py` and `tools/patch_dock_tiger.py` redirect those
+  indicator `CGContextFillRect` calls (Jaguar `0x8D1C` and `0xBB4C`; Tiger
+  `0x13668` and `0x1D26C`) to a cave `fill_indicator` routine that repaints
+  the exact indicator rectangle with the saved Puma background layers
+  (patterns + overlays) intersected to that rectangle.  Launch now draws the
+  triangle on clean pinstripes with no blue square, and quitting an app
+  repaints the old indicator area so the black triangle clears.  A NOP alone
+  fixed the square on launch but left the black triangle behind on quit.
+  Patched Dock MD5s: Jaguar `36fbcc8121fc31498824c88b7c1a6b97`, Tiger
+  `87ed3fdb051da4bd52c224ae50e9b9ec` (`deploylib.py` updated).
+  Verified in-place on both VMs (Safari/TextEdit launch and clean quit;
+  indicator area returns to surrounding pinstripes).

@@ -139,7 +139,7 @@ DOCK_BUNDLE = {
     },
     "final_files": {
         "Contents/Info.plist": "224aec5f2af18525cb70f2bbaf764a07",
-        "Contents/MacOS/Dock": "47654cf67772b690c3f98aadc3f043e7",
+        "Contents/MacOS/Dock": "36fbcc8121fc31498824c88b7c1a6b97",
         "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
         "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
         "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
@@ -347,7 +347,7 @@ DOCK_BUNDLE_TIGER = {
     },
     "final_files": {
         "Contents/Info.plist": "2858e44a6af68ed599cc13ddd4f67ada",
-        "Contents/MacOS/Dock": "b5c21ba96eb06ecbfd9baa16762b5870",
+        "Contents/MacOS/Dock": "87ed3fdb051da4bd52c224ae50e9b9ec",
         "Contents/PkgInfo": "aacffba7844db98f860ee99573d57fdc",
         "Contents/Resources/Dock.icns": "9b9eb319002bc8dbeb71d6abc2fb147d",
         "Contents/Resources/dockling.icns": "382fe2ae2a1a17990afebbaa37a16cc2",
