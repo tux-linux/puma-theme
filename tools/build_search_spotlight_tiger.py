@@ -33,7 +33,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from build_search_widget_tiger import PUMA_CORNER, PUMA_ROWS, build_widget  # noqa: E402
+from build_search_widget_tiger import BLUE_RIGHT, PUMA_BLUE_ROWS, PUMA_CORNER, PUMA_ROWS, build_widget  # noqa: E402
 
 # Puma pxm#2063 (Menu Item Selected Fill) row colours, period 4.
 PUMA_BLUE_ROWS = [
@@ -74,39 +74,67 @@ def flat_rows(size: tuple[int, int], inactive: bool) -> Image.Image:
     return out
 
 
-def pressed_widget(normal_pinstriped: Image.Image, size: tuple[int, int], inactive: bool) -> Image.Image:
-    """Flat Puma blue pinstripes + clean Q icon + rounded top-right corner.
+def pressed_widget(src_orig: Image.Image, size: tuple[int, int], inactive: bool) -> Image.Image:
+    """Selected Spotlight item: flat blue pinstripes + flat white disc/blue Q.
 
-    No blue gradient square or gradient halo: the blue background is the
-    exact flat Puma pxm#2063 pinstripe rows.  The white circle / blue Q
-    pixels come from the normal pinstriped widget (no leftover blue halo),
-    and the 6x6 rounded top-right screen corner is preserved from
-    PUMA_CORNER (same as build_search_widget_tiger.py) so the selected
-    item never paints over the menu bar's rounded corner.
+    Blue pinstripes span x=0..33 (matching the popup/search menu boundary),
+    normal menu pinstripes x=34..45 plus the rounded screen corner.  The
+    disc and Q are drawn at 8x supersampling with soft 1-2 px antialiasing
+    and flat interior fills (no gradient halo).
     """
-    out = Image.new("RGBA", size)
-    op = out.load()
-    np_ = normal_pinstriped.convert("RGBA").load()
+    from PIL import ImageDraw, ImageFilter
+
     w, h = size
+    out = Image.new("RGBA", (w, h))
+    op = out.load()
     for y in range(h):
-        gray_bg = PUMA_ROWS[y % len(PUMA_ROWS)]
         blue = PUMA_BLUE_ROWS[y % 4]
         if inactive:
             r, g, b = blue
             v = int(round(0.30 * r + 0.59 * g + 0.11 * b))
             blue = (v, v + 2, v + 6)
+        gray = PUMA_ROWS[y % len(PUMA_ROWS)]
         for x in range(w):
-            p = np_[x, y]
-            if x < 34 and max(abs(p[0] - gray_bg), abs(p[1] - gray_bg), abs(p[2] - gray_bg)) > 3:
-                op[x, y] = p  # clean white circle / blue Q
-            else:
-                op[x, y] = (*blue, 255)
-        # Rounded top-right menu-bar corner (same pixels as normal widget).
-        for y2, row in enumerate(PUMA_CORNER):
-            if y2 < h:
-                for i, v in enumerate(row):
-                    if 40 + i < w:
-                        op[40 + i, y2] = (v, v, v, 255)
+            op[x, y] = (*(blue if x < BLUE_RIGHT else (gray, gray, gray)), 255)
+        if y < 6:
+            for i, v in enumerate(PUMA_CORNER[y]):
+                if 40 + i < w:
+                    op[40 + i, y] = (v, v, v, 255)
+
+    # 8x supersampled disc + Q masks for smooth antialiasing.
+    S = 8
+    sp = src_orig.convert("RGBA").load()
+    disc_m = Image.new("L", (w * S, h * S), 0)
+    ImageDraw.Draw(disc_m).ellipse((8 * S, 2 * S, 25 * S, 19 * S), fill=255)
+    disc_a = disc_m.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.175)).load()
+
+    # Q glyph coverage from the original white-Q-vs-blue-disk luminance,
+    # upscaled and softly antialiased (flat white / flat blue interiors).
+    q = Image.new("L", (w, h), 0)
+    qp = q.load()
+    for y in range(1, min(h - 1, 21)):
+        for x in range(7, min(w - 1, 27)):
+            lum = sum(sp[x, y][:3]) / 3.0
+            t = max(0.0, min(1.0, (lum - 105.0) / 150.0))
+            t = max(0.0, min(1.0, (t - 0.39) / 0.22))
+            qp[x, y] = int(round(t * 255))
+    q_a = q.resize((w * S, h * S), Image.BICUBIC).filter(
+        ImageFilter.GaussianBlur(2.75)
+    ).resize((w, h), Image.LANCZOS).load()
+
+    PUMA_Q_BLUE = (52, 108, 190)
+    for y in range(h):
+        for x in range(w):
+            a = disc_a[x, y] / 255.0
+            if a == 0:
+                continue
+            t = q_a[x, y] / 255.0
+            fill = tuple(255 * (1 - t) + PUMA_Q_BLUE[c] * t for c in range(3))
+            pin = op[x, y][:3]
+            op[x, y] = (
+                *[int(round(pin[c] * (1 - a) + fill[c] * a)) for c in range(3)],
+                255,
+            )
     return out
 
 
@@ -121,14 +149,13 @@ def main() -> int:
     bar6_data = (args.resources / "MDSearchBar-6.tiff").read_bytes()
     ORIG_MD5["MDSearchBar-6.tiff"] = hashlib.md5(bar6_data).hexdigest()
 
-    import io
     def normal_path(name: str) -> Path:
         p = args.resources / name
         if p.exists():
             return p
         return args.resources / ("SearchWidgetNormal1" if name.endswith("-1.tiff") else "SearchWidgetNormal6")
-    normal1 = Image.open(io.BytesIO(build_widget(normal_path("MDSearchWidget_Normal-1.tiff"), "normal1")))
-    normal6 = Image.open(io.BytesIO(build_widget(normal_path("MDSearchWidget_Normal-6.tiff"), "normal6")))
+    orig1 = Image.open(normal_path("MDSearchWidget_Normal-1.tiff"))
+    orig6 = Image.open(normal_path("MDSearchWidget_Normal-6.tiff"))
 
     for name, expected in ORIG_MD5.items():
         src = args.resources / name
@@ -139,9 +166,9 @@ def main() -> int:
         im = Image.open(src).convert("RGBA")
         inactive = name.endswith("-6.tiff")
         if name.startswith("MDSearchWidget_Pressed-1"):
-            out = pressed_widget(normal1, im.size, False)
+            out = pressed_widget(orig1, im.size, False)
         elif name.startswith("MDSearchWidget_Pressed-6"):
-            out = pressed_widget(normal6, im.size, True)
+            out = pressed_widget(orig6, im.size, True)
         else:
             out = flat_rows(im.size, inactive)
         dst = args.out / name

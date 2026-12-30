@@ -8,8 +8,10 @@ draw a glossy Aqua-style white capsule around the Spotlight icon.
 
 This tool keeps the original Spotlight icon pixels from each Tiger TIFF but
 replaces the capsule background with Puma's pinstriped menu-bar rows (and
-rounded top-right corner), so the Spotlight item sits directly on the Puma
-menu bar.
+rounded top-right corner), so the unselected Spotlight item has NO blue
+background and sits directly on the Puma menu bar.  The selected/pressed
+state (blue pinstripes + flat white disc / blue Q) is built by
+``tools/build_search_spotlight_tiger.py``.
 
 Usage:
   python3 tools/build_search_widget_tiger.py \
@@ -50,6 +52,11 @@ PUMA_CORNER = [
     [250, 250, 250, 250, 250, 237],
 ]
 
+PUMA_BLUE_ROWS = [
+    (52, 108, 190), (56, 113, 192), (52, 108, 190), (44, 97, 185),
+]
+BLUE_RIGHT = 34  # flat blue pinstripe background width in the selected widget
+
 
 def md5_bytes(data: bytes) -> str:
     return hashlib.md5(data).hexdigest()
@@ -69,7 +76,7 @@ def build_widget(src_path: Path, key: str) -> bytes:
 
     out = Image.new("RGBA", (46, 22))
     op = out.load()
-    # Puma pinstripe background.
+    # Puma pinstripe background (no blue for the unselected item).
     for y in range(22):
         v = PUMA_ROWS[y]
         for x in range(46):
@@ -79,8 +86,7 @@ def build_widget(src_path: Path, key: str) -> bytes:
         for i, v in enumerate(row):
             op[40 + i, y] = (v, v, v, 255)
 
-    # Preserve Spotlight icon pixels from the original Tiger widget.  The
-    # capsule background is vertically uniform per row; sample it at x=0.
+    # Preserve the default Tiger Spotlight icon pixels unchanged.
     for y in range(1, 21):
         bg = sp[0, y][:3]
         for x in range(7, 27):
@@ -102,11 +108,25 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Builds the unselected Spotlight status item on Puma menu-bar\n"
+            "pinstripes with the default Tiger icon (no blue background).\n"
+        ),
     )
-    ap.add_argument("--normal1", required=True, metavar="PATH")
-    ap.add_argument("--normal6", required=True, metavar="PATH")
-    ap.add_argument("--out1", required=True, metavar="PATH")
-    ap.add_argument("--out6", required=True, metavar="PATH")
+    ap.add_argument(
+        "--normal1",
+        required=True,
+        metavar="PATH",
+        help="pristine Tiger MDSearchWidget_Normal-1.tiff",
+    )
+    ap.add_argument(
+        "--normal6",
+        required=True,
+        metavar="PATH",
+        help="pristine Tiger MDSearchWidget_Normal-6.tiff",
+    )
+    ap.add_argument("--out1", required=True, metavar="PATH", help="output active TIFF")
+    ap.add_argument("--out6", required=True, metavar="PATH", help="output inactive TIFF")
     args = ap.parse_args()
 
     outputs = [
