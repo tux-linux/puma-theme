@@ -95,7 +95,7 @@ TITLE_BG_RETURN = 0x932DD3D4  # or. r21,r3,r3 after the tile call
 DRAW_TEXT_SETUP = 0x932DD75C  # lwz r3,0xc4(r1) before HIThemeDrawTextBox
 DRAW_TEXT_RETURN = 0x932DD774
 HI_THEME_DRAW_TEXT_BOX = 0x932DDB54
-STYLE_STUB = 0x93570300  # HIToolbox PIC stub -> CGContextSetStyle
+STYLE_STUB = 0x93570300  # HIToolbox PIC stub -> CGContextSetStyle (security update)
 STYLE_SLOT = 0xA32A6E9C  # __la_symbol_ptr for CGContextSetStyle
 CG_SET_STYLE = 0x903D100C
 # CoreGraphics entry points reached at runtime as *(STYLE_SLOT) + delta,
@@ -116,6 +116,8 @@ CAVE3_FO = CAVE3_VA - TEXT_BASE
 LIT3_VA = CAVE3_VA + 0x300
 TEXT_BOX_ENTRY = 0x932DDB54  # _HIThemeDrawTextBox (first word: stmw r25,-0x1c(r1))
 TEXT_BOX_BODY = TEXT_BOX_ENTRY + 4
+# PIC stub VAs verified against the security-updated HIToolbox Mach-O
+# indirect symbol table (the 2007 update reordered __picsymbolstub1).
 STUB_SET_STYLE = STYLE_STUB  # __picsymbolstub1 _CGContextSetStyle (cave 1)
 STUB_SHADOW_COLOR = 0x9356F380  # __picsymbolstub1 _CGContextSetShadowWithColor
 STUB_CS_CREATE = 0x93572280  # _CGColorSpaceCreateDeviceRGB

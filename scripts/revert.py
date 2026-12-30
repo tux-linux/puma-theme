@@ -21,10 +21,14 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from deploylib import (  # noqa: E402
+    DYLD_PRECACHE_LINES,
     Remote,
+    SPOTLIGHT_DISABLE_LINES,
     get_profile,
     load_config,
+    post_boot_health_check,
     print_version_banner,
+    reenable_spotlight,
     validate_remote_config,
 )
 
@@ -36,6 +40,9 @@ def make_revert_script(cfg: dict[str, str]) -> str:
         "set -e",
         f"BACKUP_DIR='{backup_dir}'",
     ]
+    # Pause Spotlight indexing before touching any files (see deploylib
+    # first-boot storm note); re-enabled after post-boot verification.
+    lines += SPOTLIGHT_DISABLE_LINES
     # Verify all backups first.
     for t in profile["targets"]:
         lines += [
@@ -132,6 +139,7 @@ def make_revert_script(cfg: dict[str, str]) -> str:
         "  rm -f \"$C\"",
         "done",
     ]
+    lines += DYLD_PRECACHE_LINES
     lines += [
         "sync",
         "echo REVERT_OK",
@@ -201,13 +209,21 @@ def main() -> int:
         raise SystemExit("Remote revert did not report success")
 
     if not args.no_reboot:
-        remote.reboot_and_wait()
         import time
 
+        settle = int(cfg.get("PRE_REBOOT_SETTLE", "30"))
+        if settle > 0:
+            print(f"Settling {settle}s before reboot...")
+            time.sleep(settle)
+            remote.sudo_sh("sync\n", timeout=60)
+        remote.reboot_and_wait()
         time.sleep(5)
         remote.verify_installed("orig", cfg, profile)
         print("Verified restored original MD5s.")
+        post_boot_health_check(remote, "revert")
+        reenable_spotlight(remote)
     else:
+        reenable_spotlight(remote)
         print("Skipping reboot; restored files activate on restart.")
 
     print("Revert complete.")

@@ -39,6 +39,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -186,7 +187,11 @@ TARGETS_JAGUAR = [
         "backup": "Extras.rsrc.jaguar-orig",
         "mode": "644",
         "orig_md5": "815f42941f1ab09b4602d277584fb4fa",
-        "final_md5": "f9921df6ad8fa5fa91688e800ce3a416",
+        # Direct Puma pxm merge (no rendered titlebar-tile override: Puma and
+        # Jaguar stock 2004/2005/2267/2268 tiles are pixel-identical, and the
+        # rendered tiles had desktop-blue corner pixels baked in, breaking
+        # rounded window corners).  See tools/build_extras.py.
+        "final_md5": "e1f880c0fcd885c71327bfc34fc6cd89",
     },
     {
         "key": "HIServices",
@@ -381,7 +386,9 @@ TARGETS_TIGER = [
         "backup": "Extras.rsrc.tiger-orig",
         "mode": "644",
         "orig_md5": "4add805b0aafccfb0585b3c0019175ae",
-        "final_md5": "02efab5b0a3d21a3b5f0dad86bc131ff",
+        # Puma button-state reorder for Tiger's 5-state push buttons
+        # (pressed dark blue, pulse light blue); see build_extras_tiger.py.
+        "final_md5": "10b729b830f9b5ed6ace620afa843bfe",
     },
     {
         "key": "HIServices",
@@ -399,17 +406,11 @@ TARGETS_TIGER = [
         "backup": "AppKit.tiger-orig",
         "mode": "755",
         "orig_md5": "fc21c17e608a4e81d9fc995e9340b76e",
-        "final_md5": "faa295b4e5a295aa67953dec982c6f21",
+        "final_md5": "10e0a6e709fe3772a2e00e8fb955b5dd",
     },
-    {
-        "key": "LucidaGrande",
-        "name": "LucidaGrande.dfont",
-        "path": "/System/Library/Fonts/LucidaGrande.dfont",
-        "backup": "LucidaGrande.dfont.tiger-orig",
-        "mode": "644",
-        "orig_md5": "ee6435fafa0704c641292ead5007b619",
-        "final_md5": "3e08d1a34a58508f1e13d2a1986a7578",
-    },
+    # LucidaGrande intentionally not deployed on Tiger: Puma's 10.1 dfont
+    # (even with OS/2/gasp grafted) is not fully ATS-compatible on 10.4.11 and
+    # caused fallback rendering/slowness and broke Clock.menu after reboot.
     {
         "key": "SearchWidgetNormal1",
         "name": "MDSearchWidget_Normal-1.tiff",
@@ -500,7 +501,9 @@ PROFILES = {
         "targets": TARGETS_TIGER,
         "bundles": [CLOCK_BUNDLE_TIGER, DOCK_BUNDLE_TIGER],
         "fetch_bundles": [DOCK_BUNDLE_TIGER],
-        "required_assets": ["PUMA_EXTRAS", "PUMA_FONT", "PUMA_CLOCK_BUNDLE"],
+        # PUMA_FONT intentionally omitted: Puma's 10.1 LucidaGrande is not
+        # ATS-compatible on Tiger 10.4.11 and caused fallback/slowness/Clock loss.
+        "required_assets": ["PUMA_EXTRAS", "PUMA_CLOCK_BUNDLE"],
         "font_rendering_patch": False,
     },
 }
@@ -625,6 +628,61 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
 def font_rendering_patch_enabled(cfg: dict[str, str]) -> bool:
     value = str(cfg.get("FONT_RENDERING_PATCH", "1")).strip().lower()
     return value not in ("0", "false", "no", "off", "disabled")
+
+
+# --- First-boot CPU storm mitigation (Tiger) ---------------------------------
+# Replacing system frameworks and rebooting immediately afterwards can peg
+# the guest for minutes on the first boot: mds processes the fsevents
+# backlog from every replaced file while dyld regenerates its shared cache
+# and loginwindow starts (observed 1-min load 7-9, ~99% sys, WindowServer
+# spinning during the login phase, SSH banner timeouts).  Steady-state
+# reboots of the same installed files do not peg.  Mitigation: pause
+# Spotlight indexing before install, regenerate the dyld shared cache
+# during install where the tool exists, re-enable indexing only after the
+# post-boot MD5 verification, and health-check the load average.
+# mdutil is absent on Jaguar, hence the `|| true` guards throughout.
+# PRE_REBOOT_SETTLE (default 30s) also gives the HFS+ journal / metadata
+# backlog from the mass file replacements time to drain while the guest is
+# idle before shutdown -r now; see deploy.py/revert.py.
+SPOTLIGHT_DISABLE_LINES = ["mdutil -i off / >/dev/null 2>&1 || true"]
+SPOTLIGHT_ENABLE_CMD = "mdutil -i on / >/dev/null 2>&1 || true\n"
+DYLD_PRECACHE_LINES = [
+    "# Regenerate the dyld shared cache now (where the tool exists) so the",
+    "# first boot after replacing frameworks does not pay regeneration",
+    "# during loginwindow startup.",
+    'for U in /usr/bin/update_dyld_shared_cache /usr/libexec/update_dyld_shared_cache; do if [ -x "$U" ]; then "$U" >/dev/null 2>&1 || true; break; fi; done',
+]
+
+
+def reenable_spotlight(remote: "Remote") -> None:
+    """Best-effort: turn Spotlight indexing back on after deploy/revert."""
+    try:
+        remote.sudo_sh(SPOTLIGHT_ENABLE_CMD, timeout=60)
+    except BaseException:
+        pass
+
+
+def post_boot_health_check(remote: "Remote", label: str = "deploy") -> None:
+    """Sample the 1-min load average twice; warn if the guest is pegged."""
+    load1 = None
+    for _ in range(2):
+        time.sleep(45)
+        try:
+            proc = remote.run("uptime", timeout=60)
+        except Exception:
+            continue
+        m = re.search(rb"load averages?:\s*([0-9.]+)", proc.stdout or b"")
+        if m:
+            load1 = float(m.group(1))
+            print(f"Post-{label} 1-min load average: {load1}")
+    if load1 is not None and load1 >= 3.5:
+        print(
+            f"WARNING: guest is still pegged after {label} boot "
+            f"(1-min load {load1}). Spotlight was re-enabled; if load "
+            "does not decay within a few minutes, restart SystemUIServer "
+            "and Dock (killall SystemUIServer Dock) or wait for mds to "
+            "finish indexing the replaced files."
+        )
 
 
 def target_final_md5(t: dict[str, str], cfg: dict[str, str] | None = None) -> str:
@@ -826,7 +884,12 @@ class Remote(SSHClient):
         )
 
     def reboot_and_wait(self) -> None:
-        payload = (self.sudo_pass + "\nsync\n/sbin/shutdown -r now\n").encode()
+        # Graceful 1-minute shutdown notice: gives launchd/daemons (and the
+        # HFS+ journal under QEMU emulated IDE) time to flush after mass
+        # system-file replacements.  `shutdown -r now` kills mapped daemons
+        # abruptly and correlated with intermittent first-boot-after-deploy
+        # hangs / sys-CPU storms on Tiger 10.4.11.
+        payload = (self.sudo_pass + "\nsync\n/sbin/shutdown -r +1\n").encode()
         try:
             self.run("sudo -K; sudo -S sh", data=payload, timeout=15)
         except subprocess.TimeoutExpired:

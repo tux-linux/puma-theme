@@ -32,15 +32,19 @@ from deploylib import (  # noqa: E402
     CLOCK_BUNDLE,
     CLOCK_BUNDLE_TIGER,
     DOCK_BUNDLE,
+    DYLD_PRECACHE_LINES,
     PUMA_CLOCK_MD5,
     PUMA_EXTRAS_MD5,
     PUMA_FONT_MD5,
     Remote,
+    SPOTLIGHT_DISABLE_LINES,
     font_rendering_patch_enabled,
     get_profile,
     load_config,
     md5_file,
+    post_boot_health_check,
     print_version_banner,
+    reenable_spotlight,
     target_final_md5,
     upload_stage,
     validate_deploy_assets,
@@ -177,12 +181,9 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
 
     elif target == "tiger":
         puma_extras = Path(cfg.get("PUMA_EXTRAS", ""))
-        puma_font = Path(cfg.get("PUMA_FONT", ""))
         puma_clock = Path(cfg.get("PUMA_CLOCK_BUNDLE", ""))
         if md5_file(puma_extras) != PUMA_EXTRAS_MD5:
             raise SystemExit(f"Unexpected Puma Extras.rsrc MD5 for {puma_extras}")
-        if md5_file(puma_font) != PUMA_FONT_MD5:
-            raise SystemExit(f"Unexpected Puma LucidaGrande.dfont MD5 for {puma_font}")
         clock_bin = puma_clock / "Contents" / "MacOS" / "Clock"
         if not clock_bin.is_file() or md5_file(clock_bin) != PUMA_CLOCK_MD5:
             raise SystemExit(f"Unexpected Puma Clock binary MD5 for {clock_bin}")
@@ -208,13 +209,10 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
             "--input", str(orig_dir / "AppKit"),
             "--output", str(stage_dir / "AppKit"),
         ])
-        # Puma font outlines with OS/2 + gasp tables so Tiger ATS accepts it.
-        run_tool([
-            py, str(tools / "build_puma_font_tiger.py"),
-            "--puma", str(puma_font),
-            "--tiger", str(orig_dir / "LucidaGrande"),
-            "--out", str(stage_dir / "LucidaGrande"),
-        ])
+        # NOTE: LucidaGrande is intentionally NOT deployed on Tiger.
+        # Puma's 10.1 LucidaGrande (even with OS/2/gasp grafted) is not fully
+        # ATS-compatible on 10.4.11 and caused fallback rendering, slowness, and
+        # Clock.menu disappearing after reboot. Keep Tiger's original font.
         # Spotlight menu-bar item gets Puma pinstripes instead of Aqua capsule.
         run_tool([
             py, str(tools / "build_search_widget_tiger.py"),
@@ -280,6 +278,9 @@ def make_install_script(cfg: dict[str, str]) -> str:
         "mkdir -p \"$BACKUP_DIR\"",
         "chmod 700 \"$BACKUP_DIR\"",
     ]
+    # Pause Spotlight indexing before touching any files (see deploylib
+    # first-boot storm note); re-enabled after post-boot verification.
+    lines += SPOTLIGHT_DISABLE_LINES
     # Verify staged artifacts and backup/current state before changes.
     for t in profile["targets"]:
         expected_final = target_final_md5(t, cfg)
@@ -341,16 +342,23 @@ def make_install_script(cfg: dict[str, str]) -> str:
             f"if [ ! -f \"$B\" ]; then cp -p '{t['path']}' \"$B\"; fi",
         ]
     # Stage files into each target directory and atomically rename.
+    # Skip files already at the target MD5 to avoid needless HFS+ journal /
+    # Spotlight churn right before a reboot (see deploylib first-boot note).
     for t in profile["targets"]:
+        expected_final = target_final_md5(t, cfg)
         lines += [
             f"T='{t['path']}'",
             f"S='{remote_stage}/{t['key']}'",
+            f"if [ \"$(md5 -q \"$T\")\" = '{expected_final}' ]; then "
+            f"echo 'up-to-date: {t['name']}'; "
+            "else "
             "D=$(dirname \"$T\"); N=$(basename \"$T\")",
             "TMP=\"$D/.$N.puma-new.$$\"",
             "cp \"$S\" \"$TMP\"",
             "chown root:wheel \"$TMP\"",
             f"chmod {t['mode']} \"$TMP\"",
             "mv \"$TMP\" \"$T\"",
+            "fi",
         ]
     # Install bundle directories atomically by directory swap.
     for bundle in profile.get("bundles", []):
@@ -410,6 +418,7 @@ def make_install_script(cfg: dict[str, str]) -> str:
         "  rm -f \"$C\"",
         "done",
     ]
+    lines += DYLD_PRECACHE_LINES
     lines += [
         f"rm -rf '{remote_stage}'",
         "sync",
@@ -524,13 +533,27 @@ def main() -> int:
         raise SystemExit("Remote install did not report success")
 
     if not args.no_reboot:
-        remote.reboot_and_wait()
         import time
 
+        # Let the guest's disk journal / metadata / mds backlog drain while
+        # idle before rebooting.  Rebooting instantly after ~150 MB of system
+        # file replacements caused the first post-deploy boot to spend minutes
+        # pegged in kernel/sys time at the loginwindow splash; subsequent
+        # reboots of the exact same files are fast.  Keep Spotlight paused
+        # during this settle window.
+        settle = int(cfg.get("PRE_REBOOT_SETTLE", "30"))
+        if settle > 0:
+            print(f"Settling {settle}s before reboot...")
+            time.sleep(settle)
+            remote.sudo_sh("sync\n", timeout=60)
+        remote.reboot_and_wait()
         time.sleep(5)
         remote.verify_installed("final", cfg, profile)
         print("Verified installed MD5s.")
+        post_boot_health_check(remote, "deploy")
+        reenable_spotlight(remote)
     else:
+        reenable_spotlight(remote)
         print("Skipping reboot; binaries/resources activate on restart.")
 
     print("Deploy complete.")

@@ -74,7 +74,13 @@ CONTROL_RE = re.compile(
     r"frame|scroll|placard|background",
     re.I,
 )
-PUSH_EXTRA = [3]
+# Puma's 4-state Aqua push buttons: 0=normal, 1=blue pulse (light),
+# 2=disabled, 3=pressed (dark blue).  Tiger's 5-state layout uses
+# 0=normal, 1=pressed (light blue in Tiger stock), 2=disabled, 3/4=pulse
+# (dark blue in Tiger stock).  Copying Puma states as [0,1,2,3,3] therefore
+# made pressed default buttons LIGHT blue instead of Puma's dark pressed blue,
+# and made the pulse dark.  Reorder to [0,3,2,1,1] to match Puma in both.
+PUSH_STATES = [0, 3, 2, 1, 3]
 
 
 def md5_bytes(data: bytes) -> str:
@@ -214,8 +220,16 @@ def build(puma_path: str, tiger_path: str, out_path: str) -> str:
             and hs["count"] == 4
             and hb["count"] == 5
         ):
-            data = pxm.remap_button(
-                target.data, ref.data, extra_states=PUSH_EXTRA
+            images, masks = pxm.decode(ref.data)
+            _, base_masks = pxm.decode(target.data)
+            # Reorder Puma's 4 states into Tiger's 5-state slot layout.
+            chosen_masks = [
+                masks[min(k, len(masks) - 1)] for k in PUSH_STATES
+            ][:len(base_masks)]
+            while len(chosen_masks) < len(base_masks):
+                chosen_masks.append(chosen_masks[-1])
+            data = pxm.encode(
+                target.data, [images[k] for k in PUSH_STATES], chosen_masks
             )
         else:
             continue

@@ -100,13 +100,16 @@ def build(puma_path: str, jaguar_path: str, out_path: str):
                  f"{hb['w']}x{hb['h']}x{hb['count']}")
             )
 
-    for rid in TITLEBAR_TILES:
-        data = _titlebar_data(jag.get_data(PXM, rid), puma.get_data(PXM, rid), rid)
-        jag.set_data(PXM, rid, data)
-        if rid in direct:
-            direct.remove(rid)
-        transplanted.append((rid, pxm.header(puma.get_data(PXM, rid))["count"],
-                             pxm.header(jag.get_data(PXM, rid))["count"]))
+    # NOTE: the titlebar tiles (2004/2005/2267/2268) intentionally keep the
+    # direct Puma copy above.  Puma's and Jaguar's stock tiles for these IDs
+    # are pixel-identical (verified: 0 differing pixels in both states), so
+    # no transplant is needed.  An earlier experiment overrode them with
+    # "rendered" cap/fill tiles extracted over a blue desktop; those tiles
+    # have opaque desktop-blue pixels baked into the corners (alpha 255
+    # everywhere, blue RGBs at the apex), which broke the rounded window
+    # corners (square dark notches) and blue-shifted the titlebar tone.
+    # RENDERED_TILES/_titlebar_data below are kept only as a record of that
+    # failed experiment; do not re-enable without fixing the corner alpha.
 
     # Verify nothing outside pxm# changed.
     for rtype in before.types:

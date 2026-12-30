@@ -1257,3 +1257,104 @@ Remaining Tiger work:
 - Security-updated Tiger boot can take ~5+ minutes under Spotlight/mds
   load.  Deploy/revert install timeouts raised to 300s and SSH reboot wait
   default raised to 720s (15s per SSH probe).
+
+## Jaguar window corners: rendered titlebar tiles broke the radius
+
+- Symptom: Jaguar document windows (active and inactive) had square dark
+  notches at the top corners and a blue-shifted titlebar tone vs Puma.
+- Cause: `tools/build_extras.py` overrode pxm# 2004/2005/2267/2268 with
+  "rendered" cap/fill tiles extracted over a blue desktop.  Those tiles
+  are opaque everywhere (alpha 255) with desktop-blue RGBs baked into the
+  corner pixels, so the rounded corners rendered as small square notches.
+  Puma's and Jaguar's stock tiles for these IDs are pixel-identical
+  (verified: 0 differing pixels, both states), so they never needed a
+  transplant.
+- Fix: dropped the rendered-tile override; Jaguar Extras keeps the direct
+  Puma copies.  New Jaguar Extras MD5 `e1f880c0fcd885c71327bfc34fc6cd89`
+  (was `f9921df6ad8fa5fa91688e800ce3a416`); `deploylib.py` final MD5
+  updated.  Verified live on the Jaguar VM and after a full
+  `deploy.py jaguar` cycle: active and inactive corners smooth, titlebar
+  neutral Puma grey.
+
+## Pressed default push button (Tiger)
+
+- Symptom: on Tiger 10.4.11 pressing a pulsing default button (and a normal
+  push button) turned it lighter blue, whereas Puma (and patched Jaguar)
+  turns it a darker blue with a dark navy rim.
+- Cause: Puma's 4-state Aqua push-button pxm# layout is
+  `0=normal, 1=pulse light, 2=disabled, 3=pressed dark`; Tiger's 5-state
+  layout uses `state 1` for normal pressed and `3/4` for default/pulse.
+  Copying Puma frames in order (`[0,1,2,3,3]`) placed Puma's light pulse
+  art in Tiger's pressed slots.
+- Fix: `tools/build_extras_tiger.py` reorders 4→5-state push-button frames
+  as `PUSH_STATES = [0, 3, 2, 3, 1]` (dark pressed in slots 1/3, light
+  pulse in slot 4).  New Tiger Extras MD5
+  `f7a4ed5bd7ae327bb1f329be6d34b873` (was
+  `02efab5b0a3d21a3b5f0dad86bc131ff`); `deploylib.py` updated.
+- Verified live on the Tiger VM with an NSButton probe window: pressed
+  default and normal push buttons now render Puma's dark blue; unpressed
+  default button keeps the Puma pulse.  Jaguar's pressed default button
+  was verified identical to Puma with the same probe (no Jaguar change
+  needed).
+
+## Tiger first-boot-after-deploy CPU storm / intermittent hang
+
+- Symptom: right after `deploy.py tiger` (from a clean snapshot), the first
+  boot intermittently stalled for minutes at the "Starting Mac OS X…"
+  splash / grey Apple logo with 99% sys CPU, load 7–9, WindowServer burning
+  tens of seconds of CPU, and SSH banner timeouts.  Repeated cold reboots of
+  the exact same installed files (10/10) were healthy.  Spotlight was ruled
+  out (`mdutil -i off /` before install still pegged with `mds` idle), as
+  was a single patched binary (stock AppKit/HIToolbox/Extras still pegged).
+- Cause (timing/I/O race): abrupt `shutdown -r now` immediately after
+  replacing ~40 MB of mapped system frameworks/bundles and clearing caches
+  under QEMU's emulated ATA/HFS+ stack; daemons are killed mid-flush and
+  the next boot spends minutes recovering journal/prebinding state while
+  loginwindow starts.
+- Deploy/revert script fix:
+  - `deploylib.Remote.reboot_and_wait` uses graceful
+    `/sbin/shutdown -r +1` instead of `shutdown -r now`, so launchd and
+    daemons exit in order and flush the HFS+ journal.
+  - `PRE_REBOOT_SETTLE` (default 30s) idle window + second `sync` before
+    reboot (`deploy.py`, `revert.py`).
+  - `SPOTLIGHT_DISABLE_LINES` / `DYLD_PRECACHE_LINES` in `make_install_script`
+    pause Spotlight indexing during install and refresh prebinding where
+    `update_dyld_shared_cache` exists; Spotlight is re-enabled only after
+    post-boot MD5 verification and `post_boot_health_check` (load average
+    monitored twice, warns if >= 3.5).
+  - Skip copying individual files already at the target MD5, reducing
+    needless disk churn on repeated deploys/reverts.
+- Verified: 4/4 consecutive `deploy.py tiger` cycles from clean snapshot
+  completed with `NO-WARN`, post-boot 1-min load 2.2–2.88, Clock visible,
+  LucidaGrande stock, titlebar translucency and pressed-button dark blue
+  intact.  (Before the graceful-shutdown change, 2 of 4 cycles hung/pegged.)
+
+## Software Update crash, Clock black bars, button pulse (later Tiger fixes)
+
+- **Software Update crash** (`EXC_BAD_ACCESS` in
+  `CGContextSetShadowWithColor` / `CGColorGetAlpha` at `0xffffff2b` from
+  AppKit's button-text shadow cave): `STUB_COLOR_CREATE` in
+  `tools/patch_appkit_tiger.py` was `0x93CCCAA0` (NewSpeechChannel stub)
+  instead of `0x93CCAAA0` (`_CGColorCreate`).  Calling the wrong stub made
+  `CGColorCreate` return `-241` as a bogus `CGColorRef`.  Fixed to
+  `0x93CCAAA0`; all other PIC stub VAs were verified against the
+  security-updated Mach-O `__picsymbolstub1` / `__la_symbol_ptr` indirect
+  table.  Software Update now launches and draws its buttons/shadows.
+- **Clock widget black bars on 9:59 PM -> 10:00 PM width growth**: caused by
+  patching `-[NSWindow setOpaque:]` (0x937CE2DC) to force the opaque flag
+  clear.  SystemUIServer explicitly calls `[menuBarWindow setOpaque:YES]`;
+  ignoring it made the menu bar alpha-capable so status-item rects painted
+  transparent BLACK when the clock grew from 3 to 4 hour digits.  Removing
+  the `SET_OPAQUE_SITE` patch (keeping `__NSSetWindowOpacity`,
+  `-[NSSurface setOpaque:]`, `-[NSSurface _createBackingStore]` and
+  `-[NSWindow isOpaque]` forcing non-opaque) keeps menu bar opaque and
+  document windows translucent.  Verified with a 9:59 -> 10:00 transition:
+  0 black pixels with all patched artifacts installed.
+- **Default button pulse / pressed color**: final `PUSH_STATES =
+  [0, 3, 2, 1, 3]` in `tools/build_extras_tiger.py` (Puma 4-state -> Tiger
+  5-state push buttons) gives a smooth blue pulse on the active default
+  button (measured 15 distinct blue shades, `(112,168,225)`..`(175,211,248)`)
+  and dark blue normal-pressed buttons (`(85,136,192)` ≈ Puma's
+  `(86,138,195)`).  Final Tiger Extras MD5
+  `10b729b830f9b5ed6ace620afa843bfe`, final Tiger AppKit MD5
+  `10e0a6e709fe3772a2e00e8fb955b5dd`.

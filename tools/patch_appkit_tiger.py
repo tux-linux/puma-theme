@@ -56,7 +56,7 @@ import hashlib
 import struct
 
 EXPECTED_MD5 = "fc21c17e608a4e81d9fc995e9340b76e"
-FINAL_MD5 = "faa295b4e5a295aa67953dec982c6f21"
+FINAL_MD5 = "10e0a6e709fe3772a2e00e8fb955b5dd"
 
 TEXT_VMADDR = 0x93789000
 CAVE_VMADDR = 0x9378a280  # header padding zero run (file offset 0x1280)
@@ -66,14 +66,17 @@ TEXT_SECTION_FO = 0x1eb0  # __text starts here; cave must stay before it
 DRAW_TITLE = 0x93826040  # -[NSButtonCell drawTitle:withFrame:inView:]
 DRAW_TITLE_BODY = DRAW_TITLE + 4  # skip the entry mflr (cave is entered via b)
 
-# PIC stub addresses in __picsymbolstub1 (verified against the Mach-O
-# indirect symbol table: stub index -> undefined symbol name).
+# PIC stub addresses in __picsymbolstub1 (verified against the security-
+# updated Mach-O indirect symbol table: stub index -> undefined symbol name).
+# The 2007 security update reordered these stubs; using the pre-update VAs
+# made the shadow cave call the wrong functions and crashed Software Update
+# in CGContextSetShadowWithColor/CGColorGetAlpha with a bogus CGColorRef.
 STUB_MSGSEND = 0x93CCC9C0  # _objc_msgSend
 STUB_SAVE_GSTATE = 0x93CCABC0  # _CGContextSaveGState
 STUB_RESTORE_GSTATE = 0x93CCAD20  # _CGContextRestoreGState
 STUB_SET_SHADOW_COLOR = 0x93CCE8A0  # _CGContextSetShadowWithColor
 STUB_CS_CREATE = 0x93CCAE40  # _CGColorSpaceCreateDeviceRGB
-STUB_COLOR_CREATE = 0x93CCCAA0  # _CGColorCreate
+STUB_COLOR_CREATE = 0x93CCAAA0  # _CGColorCreate (note: not 0x93CCCAA0 = NewSpeechChannel)
 STUB_COLOR_RELEASE = 0x93CCA6C0  # _CGColorRelease
 STUB_CS_RELEASE = 0x93CCA0C0  # _CGColorSpaceRelease
 
@@ -84,24 +87,22 @@ SEL_GRAPHICS_PORT = 0xA37C2D08  # graphicsPort
 SEL_HAS_IMAGE = 0xA37C45F8  # _hasImage
 SEL_BEZEL_STYLE = 0xA37C3184  # bezelStyle
 
-# All NSWindows must be alpha-capable (CGS non-opaque, AppKit opaque flag
+# Normal NSWindows are alpha-capable (CGS non-opaque, AppKit opaque flag
 # clear) so Puma's premultiplied translucent titlebar art composites over
-# the desktop.  Tiger AppKit forces windows opaque by default:
-#   __NSSetWindowOpacity, -[NSSurface setOpaque:], -[NSSurface
-#   _createBackingStore] call CGSSetWindowOpacity(..., opaque) and
-#   -[NSWindow setOpaque:] stores the internal opaque flag; -[NSWindow
-#   isOpaque] reads it.  Each site below is forced to "non-opaque".
+# the desktop.  IMPORTANT: do NOT patch -[NSWindow setOpaque:] (0x937CE2DC).
+# SystemUIServer calls [menuBarWindow setOpaque:YES]; ignoring that argument
+# makes the menu bar window alpha-capable and produces BLACK bars behind the
+# volume/clock/Spotlight status items whenever the Clock widget grows
+# (9:59 PM -> 10:00 PM, 3 -> 4 hour digits).  Leaving setOpaque: intact
+# lets the menu bar stay opaque while normal windows remain translucent.
 OPACITY_LI_R5_SITES = {
     0x937D413C: 0x54A50FFE,  # __NSSetWindowOpacity -> CGSSetWindowOpacity(...,0)
     0x9390B5B0: 0x54A50FFE,  # -[NSSurface setOpaque:] -> CGSSetWindowOpacity(...,0)
     0x9390B82C: 0x54A50FFE,  # -[NSSurface _createBackingStore] -> opacity 0
 }
-SET_OPAQUE_SITE = 0x937CE2DC  # -[NSWindow setOpaque:]: srwi r29,r5,0x1f -> li r29,0
-SET_OPAQUE_WORD = 0x54BD0FFE
 IS_OPAQUE_ENTRY = 0x937CDC38  # -[NSWindow isOpaque]: return 0
 IS_OPAQUE_WORDS = (0x7C0802A6, 0xBFC1FFF8)
 LI_R5_ZERO = 0x38A00000
-LI_R29_ZERO = 0x3BA00000
 LI_R3_ZERO = 0x38600000
 BLR_WORD = 0x4E800020
 
@@ -219,6 +220,10 @@ class Asm:
         self.fixups.append((len(self.words), "beq", label))
         self.emit(0)
 
+    def bge(self, label: str) -> None:
+        self.fixups.append((len(self.words), "bge", label))
+        self.emit(0)
+
     def b(self, label: str) -> None:
         self.branch("b", label)
 
@@ -242,6 +247,10 @@ class Asm:
                 # bc BO=12 (branch if cond true), BI=2 (eq): beq.
                 disp = (tgt - cur) >> 2
                 word = 0x41820000 | ((disp & 0x3FFF) << 2)
+            elif kind == "bge":
+                # bc BO=4 (branch if cond false), BI=0 (lt): bge.
+                disp = (tgt - cur) >> 2
+                word = 0x40800000 | ((disp & 0x3FFF) << 2)
             else:
                 raise ValueError(kind)
             self.words[idx] = word
@@ -388,18 +397,14 @@ def patch(data: bytes) -> bytes:
     # cave can return straight there after calling the body at +4.
     out[fo : fo + 4] = struct.pack(">I", b_word(DRAW_TITLE, CAVE_VMADDR))
 
-    # Force all NSWindow/NSSurface windows non-opaque (alpha-capable).
+    # Force NSWindow/NSSurface windows alpha-capable, but leave
+    # -[NSWindow setOpaque:] unpatched (see note at OPACITY_LI_R5_SITES).
     for va, expected in OPACITY_LI_R5_SITES.items():
         fo = va - TEXT_VMADDR
         got = struct.unpack_from(">I", out, fo)[0]
         if got != expected:
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
         struct.pack_into(">I", out, fo, LI_R5_ZERO)
-    fo = SET_OPAQUE_SITE - TEXT_VMADDR
-    got = struct.unpack_from(">I", out, fo)[0]
-    if got != SET_OPAQUE_WORD:
-        raise SystemExit(f"Unexpected bytes at AppKit setOpaque: {got:#x}")
-    struct.pack_into(">I", out, fo, LI_R29_ZERO)
     fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
     got = struct.unpack_from(">II", out, fo)
     if got != IS_OPAQUE_WORDS:
