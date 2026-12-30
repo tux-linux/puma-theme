@@ -474,6 +474,30 @@ TARGETS_TIGER = [
         "orig_md5": "9e0c9233915d12158194c4c51211ffd1",
         "final_md5": "c4e420d78798d227cd94f60fb60977eb",
     },
+    # Spotlight selected status item + popup header: Puma blue pinstripes.
+    *[
+        {
+            "key": name,
+            "name": name,
+            "path": "/System/Library/CoreServices/Search.bundle/Contents/Resources/" + name,
+            "backup": name + ".tiger-orig",
+            "mode": "644",
+            "orig_md5": orig,
+            "final_md5": final,
+        }
+        for name, orig, final in [
+            ("MDSearchWidget_Pressed-1.tiff", "e50af95b3de9f7036568a80c4063307f", "edd7f58a3ddb6bf4eb6a96627e0c079d"),
+            ("MDSearchWidget_Pressed-6.tiff", "766ae89a7cc2fc40915bcf77b6cc567f", "b6ef43783e26a1bb2b4d34d889e34e50"),
+            ("MD0-0-Left-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),
+            ("MD0-0-Middle-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),
+            ("MD0-0-Right-1.tiff", "2fd50ee271af23053f2fa8c892c017c6", "ab4fb9720d24143258e4b7143ca624c3"),
+            ("MD0-0-Left-6.tiff", "ee4e4d2d756b01cb299da4adbd301d6b", "75616a4c2065b28900fd7462a38ca589"),
+            ("MD0-0-Middle-6.tiff", "ee4e4d2d756b01cb299da4adbd301d6b", "75616a4c2065b28900fd7462a38ca589"),
+            ("MD0-0-Right-6.tiff", "ee4e4d2d756b01cb299da4adbd301d6b", "75616a4c2065b28900fd7462a38ca589"),
+            ("MDSearchBar-1.tiff", "3aec592dedc180201dff8016a894ab52", "e1dada401a69ed03b344ed9516ce93b0"),
+            ("MDSearchBar-6.tiff", "403db92e1e6bf6240657dc292a282d5b", "6aa541a64f256793b98b0e9d63d9bb12"),
+        ]
+    ],
 ]
 
 PROFILES = {

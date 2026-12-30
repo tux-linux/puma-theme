@@ -214,13 +214,19 @@ def build_artifacts(cfg: dict[str, str], orig_dir: Path, stage_dir: Path) -> Non
         # Puma's 10.1 LucidaGrande (even with OS/2/gasp grafted) is not fully
         # ATS-compatible on 10.4.11 and caused fallback rendering, slowness, and
         # Clock.menu disappearing after reboot. Keep Tiger's original font.
-        # Spotlight menu-bar item gets Puma pinstripes instead of Aqua capsule.
+        # Spotlight menu-bar item gets Puma pinstripes instead of Aqua capsule,
+        # and the selected status item + popup header get Puma's blue pinstripes.
         run_tool([
             py, str(tools / "build_search_widget_tiger.py"),
             "--normal1", str(orig_dir / "SearchWidgetNormal1"),
             "--normal6", str(orig_dir / "SearchWidgetNormal6"),
             "--out1", str(stage_dir / "SearchWidgetNormal1"),
             "--out6", str(stage_dir / "SearchWidgetNormal6"),
+        ])
+        run_tool([
+            py, str(tools / "build_search_spotlight_tiger.py"),
+            "--resources", str(orig_dir),
+            "--out", str(stage_dir),
         ])
         # Puma Finder app icon, Find icon and Computer (iMac) icon.
         shutil.copyfile(Path(cfg.get("PUMA_FINDER_ICNS", "")), stage_dir / "FinderIcon")
