@@ -5,10 +5,10 @@ Usage:
   python3 scripts/deploy.py <target> <host-or-ip> <ssh-password> [options]
 
 Examples:
-  python3 scripts/deploy.py jaguar 192.168.64.3 password
-  python3 scripts/deploy.py tiger 192.168.64.4 password
-  python3 scripts/deploy.py tiger 192.168.64.4 -   # prompt for password
-  python3 scripts/deploy.py tiger 192.168.64.4 password --no-reboot
+  python3 scripts/deploy.py jaguar user@192.168.64.3 password
+  python3 scripts/deploy.py tiger user@192.168.64.4 password
+  python3 scripts/deploy.py tiger user@192.168.64.4 -   # prompt for password
+  python3 scripts/deploy.py tiger user@192.168.64.4 password --no-reboot
 
 No environment variables are required.  Puma's resources are read from the
 local fetched asset directory (default: work/puma/), populated by
@@ -42,6 +42,7 @@ from deploylib import (  # noqa: E402
     font_rendering_patch_enabled,
     get_profile,
     load_config,
+    split_user_host,
     md5_file,
     post_boot_health_check,
     print_version_banner,
@@ -440,22 +441,22 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  python3 scripts/deploy.py jaguar 192.168.64.3 password\n"
-            "  python3 scripts/deploy.py tiger 192.168.64.4 -\n"
-            "  python3 scripts/deploy.py tiger 192.168.64.4 password --no-reboot\n"
-            "  python3 scripts/deploy.py jaguar 192.168.64.3 password --no-font-rendering-patch\n"
+            "  python3 scripts/deploy.py jaguar user@192.168.64.3 password\n"
+            "  python3 scripts/deploy.py tiger user@192.168.64.4 -\n"
+            "  python3 scripts/deploy.py tiger user@192.168.64.4 password --no-reboot\n"
+            "  python3 scripts/deploy.py jaguar user@192.168.64.3 password --no-font-rendering-patch\n"
         ),
     )
     ap.add_argument("target", help="target OS: jaguar or tiger")
-    ap.add_argument("host", help="target VM IP address or hostname")
+    ap.add_argument("host", help="target VM [user@]IP address or hostname")
     ap.add_argument(
         "password",
         help="SSH/sudo password for the target VM ('-' prompts securely)",
     )
     ap.add_argument(
         "--user",
-        default="nicolas",
-        help="SSH username on target VM (default: nicolas)",
+        default=None,
+        help="SSH username on target VM (or include user@ in host)",
     )
     ap.add_argument(
         "--port",
@@ -496,8 +497,10 @@ def main() -> int:
     print_version_banner("deploy")
     cfg = load_config(args.config)
     cfg["TARGET_OS"] = args.target
-    cfg["TARGET_HOST"] = args.host
-    cfg["TARGET_USER"] = args.user
+    host_user, host_only = split_user_host(args.host)
+    cfg["TARGET_HOST"] = host_only
+    if args.user or host_user:
+        cfg["TARGET_USER"] = args.user or host_user
     cfg["TARGET_PORT"] = str(args.port)
     cfg["TARGET_SSH_PASS"] = password
     if args.font_rendering_patch is not None:

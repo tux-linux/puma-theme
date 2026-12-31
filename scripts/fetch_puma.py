@@ -5,8 +5,8 @@ Usage:
   python3 scripts/fetch_puma.py <puma-ip> <ssh-password> [options]
 
 Examples:
-  python3 scripts/fetch_puma.py 192.168.64.2 password
-  python3 scripts/fetch_puma.py 192.168.64.2 -
+  python3 scripts/fetch_puma.py user@192.168.64.2 password
+  python3 scripts/fetch_puma.py user@192.168.64.2 -
 
 The fetched assets are stored in the ignored local directory work/puma/ by
 default.  Nothing is committed to git and no environment variables are needed.
@@ -250,19 +250,19 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  python3 scripts/fetch_puma.py 192.168.64.2 password\n"
-            "  python3 scripts/fetch_puma.py 192.168.64.2 -\n"
+            "  python3 scripts/fetch_puma.py user@192.168.64.2 password\n"
+            "  python3 scripts/fetch_puma.py user@192.168.64.2 -\n"
         ),
     )
-    ap.add_argument("host", help="Puma VM IP address or hostname")
+    ap.add_argument("host", help="Puma VM [user@]IP address or hostname")
     ap.add_argument(
         "password",
         help="SSH password for the Puma VM ('-' prompts securely)",
     )
     ap.add_argument(
         "--user",
-        default="nicolas",
-        help="SSH username on Puma VM (default: nicolas)",
+        default=None,
+        help="SSH username on Puma VM (or include user@ in host)",
     )
     ap.add_argument(
         "--port",
@@ -279,7 +279,7 @@ def main() -> int:
     password = args.password
     if password == "-":
         password = getpass.getpass("SSH password: ")
-    fetch(args.host, password, args.user, args.port, Path(args.output))
+    fetch(args.host, password, args.user or "", args.port, Path(args.output))
     return 0
 
 
