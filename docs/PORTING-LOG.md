@@ -1363,7 +1363,7 @@ Remaining Tiger work:
   x/widths/overlap exactly (92/180/271, widths 93/96/57 for the probe
   labels, overlap 5).  Button fixes re-verified unaffected.
 - Follow-up (rect + pane border + continuous tabs, Tiger
-  VM-verified, MD5s below):
+  VM-verified against Puma, MD5s below):
   `_tabRectForTabViewItem:`'s +/-4 adjustments are zeroed for top
   tabs and a cave wrapper subtracts Tiger's stored 5px rect-y
   (4px for the selected tab, whose Jaguar rect sits 1px lower;
@@ -1372,31 +1372,58 @@ Remaining Tiger work:
   drawing the Jaguar-style border: pane fill tiled window-aligned
   from Tab Pane Fill (kind 109 subfield 0x2000) with per-band CTM
   flips (NSColor patterns tile in device space, upside-down vs an
-  upright NSImage draw); kind-109 side/horiz slice shadow strips
-  plus 21px corner pieces on all four sides; Tab Pane Bar
-  (kind 108 caps+fill) across the tab-bar rect with a CTM flip
-  around the bar centre.  `_drawThemeTab:withState:inRect:` is
-  intercepted for top tabs: caps (kind 106/107 by selection, 28px
-  dest) + pattern-image fill are drawn with Jaguar geometry
-  (fill overlapping cap inner edges), then the original is
-  called clipped to the title rect so it draws only the label.
+  upright NSImage draw), clipped to fillRect; kind-109 side/horiz
+  slice shadow strips plus 21px corner pieces on all four sides;
+  Tab Pane Bar (kind 108 caps+fill) across the tab-bar rect with a
+  CTM flip around the bar centre.
+  `_drawThemeTab:withState:inRect:` is intercepted for top tabs
+  (caveJ): left/right caps are drawn full-image at rect.y-2 (kind
+  106: 28x27 selected, kind 107: 24x25 unselected - the kinds have
+  different natural sizes), then the fill is drawn as an NSColor
+  pattern fill over (rect.x+capW/2, rect.y+adj, rect.w-capW,
+  imgH-2-adj) with CGContextSetPatternPhase (phase words in
+  r4/r5, not FP regs) calibrated per kind so the tile outline row
+  lands on the fill top and tile columns align to the fill left
+  edge (Puma tile0 is at fill.x); the fill rect starts at the
+  outline row because Tiger's pattern fill renders tile rows 0/1
+  (alpha 2/19) dark instead of near-transparent.  No label draw
+  in caveJ: NSTabView draws labels itself after `_drawThemeTab:`
+  (drawing our own on top doubled the text), originally called
+  clipped to the title rect - that painted Tiger's segmented
+  background inside the clip (grey box behind labels, cap seams),
+  so the original is now only called for non-top tabs.  Tiger
+  title rects sit 2px low vs Puma (y=9 vs 7 at font 11):
+  `_labelRectForTabRect:forItem:`'s top-tab offset double (2.0 at
+  PIC+0x63A0) is patched to load the adjacent 4.0 literal at both
+  sites (0x939960AC, 0x9399612C), moving every top-tab label up
+  2px to the Puma position.  Reference captures must come from
+  Puma itself (TabProbe launched via a bundle + `open`: an
+  SSH-launched 10.1 app hangs in `[NSWindow setTitle:]`, and
+  Puma's tabs are pixel-identical to Jaguar's).  Pattern-phase
+  calibration in the flipped tabview CTM was measured with a
+  flipped-view probe replicating tabwin's exact frame:
+  outline offset = (13 - phaseY - rectY) mod 27 for kind 106.
   The sub-calls need explicit r12 PIC presets (tabRect TU
   0x93996820, drawThemeTab TU 0x93996A00) with the LR-preset
-  return address computed after any intervening load_abs.
-  Cave space is completely full (3120 bytes, literal pool
-  dropped): shrinkages used were tile bands via the shared
+  return address computed after any intervening load_abs;
+  caveJ's own selector loads are r12-relative to the
+  _drawThemeTab anchor.  Cave space is again exactly full
+  (3120 bytes): shrinkages used were tile bands via the shared
   `drawslice` subroutine (frame slots, never callee-saved regs
-  — drawRect keeps `self` in r29 across `_drawBorder`, clobbering
+  -- drawRect keeps `self` in r29 across `_drawBorder`, clobbering
   it crashed with "-[NSImage _hasTabs]"), float tile loop
-  compare, immediate shadow constants, and corner slot reuse.
-  Probe window pixel diff vs Jaguar: ~99k before the border
-  work, 7,602 with segmented tabs, 10,315 with continuous tabs
-  but no tile clip (bottom band overshoot ~2k, stock selection
-  colour ~1.5k, remaining gradient/cap AA ~6k).  Known
-  limitation: caveJ has no key-window check (inactive windows
-  draw active-style tabs) to fit the cave.  New Tiger AppKit
-  MD5s: `9dbd8ca993f028e9c37a269b4225f3a5` (VM build) and
-  `ebc8f339816dadac89c6e524a776acfa` (real-Mac build).  NOT yet
+  compare, immediate shadow constants, corner slot reuse, a
+  shared `fetch_kind` subroutine for the kind-108/109 fetches,
+  and dropping caveH's r3/r5 saves (volatile regs).
+  Probe window pixel diff vs Puma: ~99k before the border work,
+  7,602 with segmented tabs (vs Jaguar), 7,662 with the final
+  continuous tabs (active window; remaining is stock Tiger
+  text-selection colour ~1.5k, text/cap AA rounding vs Puma,
+  and ~200px of bottom-strip AA).  Known limitation: caveJ has
+  no key-window check (inactive windows draw active-style tabs)
+  to fit the cave.  New Tiger AppKit MD5s:
+  `a394b224568b020e7e5fedbdafe3f765` (VM build) and
+  `05a9d6040db8e2ddabc66a3fb8735b69` (real-Mac build).  NOT yet
   deployed to the real Mac (VM-only until explicitly approved).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang

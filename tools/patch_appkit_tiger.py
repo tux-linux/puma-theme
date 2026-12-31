@@ -87,8 +87,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "9dbd8ca993f028e9c37a269b4225f3a5",
-    "3a0b176dd3e8cea67364f9b3248088d0": "ebc8f339816dadac89c6e524a776acfa",
+    "fc21c17e608a4e81d9fc995e9340b76e": "a394b224568b020e7e5fedbdafe3f765",
+    "3a0b176dd3e8cea67364f9b3248088d0": "05a9d6040db8e2ddabc66a3fb8735b69",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -180,6 +180,13 @@ SEL_CONTENTVIEW_CELL = 0xA37C2DB0     # contentView
 SEL_BOUNDS_CELL = 0xA37C2CB8     # bounds
 DOUBLE_2_52 = 0x93DBC300         # 4503601774854144.0 literal in __literal8
 SEL_BLACKCOLOR_CELL = 0xA37C2D80
+SEL_FONT_CELL = 0xA37C3048       # font
+SEL_LABEL_CELL = 0xA37C7830      # label
+SEL_DRAWATTR_CELL = 0xA37C4648   # drawInRect:withAttributes:
+SEL_DRAWATPOINT_CELL = 0xA37CA9C4  # drawAtPoint:withAttributes:
+SEL_DICTWOAK_CELL = 0xA37C2FBC   # dictionaryWithObjectsAndKeys:
+CLS_NSDICT_CELL = 0xA37CD834     # NSDictionary class ref
+NSFONTATTR_VAR = 0xA378AB48      # _NSFontAttributeName variable
 SEL_SET_CELL = 0xA37C2C9C
 SEL_DRAWINRECT_CELL = 0xA37C369C  # drawInRect:fromRect:operation:fraction:
 SEL_BACKGROUNDCOLOR_CELL = 0xA37C2D48
@@ -206,6 +213,13 @@ TAB_WORD_SITES = {
     0x93996904: (0xC00262D8, 0xC00262B4),
     0x93996978: (0xC00262D8, 0xC00262B4),
     0x939969BC: (0xC00262D8, 0xC00262B4),
+    # _labelRectForTabRect:forItem: top-tab titleRect.y offset const
+    # 2.0 -> 4.0 (load the adjacent 4.0 literal): Tiger title rects sit
+    # 2px low vs Puma/Jaguar (y=9 vs 7 for font 11), shifting every
+    # top-tab label down 2px.  Both paths (selected/aligned variants)
+    # load the orientation-0 double at PIC+0x63A0.
+    0x939960AC: (0xC80263A0, 0xC8026398),  # lfd f0, 2.0 -> 4.0 (top)
+    0x9399612C: (0xC80263A0, 0xC8026398),  # lfd f0, 2.0 -> 4.0 (top, path B)
 }
 
 # _drawThemeTab tab-image fetches (fill, caps, caps2) and their wrappers.
@@ -313,6 +327,20 @@ def subf_word(rd: int, ra: int, rb: int) -> int:
     return (31 << 26) | (rd << 21) | (ra << 16) | (rb << 11) | 80
 
 
+def add_word(rd: int, ra: int, rb: int) -> int:
+    return (31 << 26) | (rd << 21) | (ra << 16) | (rb << 11) | (266 << 1)
+
+
+def slwi_word(rd: int, ra: int, n: int) -> int:
+    # rlwinm rd, ra, n, 32-n, 31
+    return (21 << 26) | (rd << 21) | (ra << 16) | (n << 11) | ((32 - n) << 6) | (31 << 1)
+
+
+def srwi_word(rd: int, ra: int, n: int) -> int:
+    # rlwinm rd, ra, 32-n, 0, 31-n
+    return (21 << 26) | (rd << 21) | (ra << 16) | ((32 - n) << 11) | ((31 - n) << 1)
+
+
 def lis_word(rd: int, imm16: int) -> int:
     return (15 << 26) | (rd << 21) | (imm16 & 0xFFFF)
 
@@ -369,6 +397,14 @@ class Asm:
         """rd = *runtime(cell_va)."""
         self.load_abs(rd, cell_va)
         self.emit(lwz(rd, 0, rd))
+
+    def load_cell_r12(self, rd: int, cell_va: int, anchor: int = 0x93996A00) -> None:
+        """rd = *runtime(cell_va) via r12 (PIC base = anchor). 2 insns."""
+        delta = cell_va - anchor
+        hi = (delta + 0x8000) >> 16
+        lo = delta - (hi << 16)
+        self.emit(addis(rd, 12, hi))
+        self.emit(lwz(rd, lo, rd))
 
     def branch(self, kind: str, target: str) -> None:
         self.fixups.append((len(self.words), kind, target))
@@ -591,8 +627,8 @@ def build_cave() -> bytes:
     a.emit(mflr(0))
     a.emit(stw(0, 8, 1))
     a.emit(stwu(1, -0x60, 1))
-    for i, reg in enumerate(range(3, 11)):
-        a.emit(stw(reg, 0x40 + 4 * i, 1))
+    a.emit(stw(4, 0x44, 1))  # self
+    a.emit(stw(6, 0x4C, 1))  # item
     a.emit(stw(11, 0x60, 1))
     # Call the body at entry+4 (the entry word is now the branch here);
     # preset r0 to the return address, as the body saves r0 as its LR.
@@ -627,8 +663,6 @@ def build_cave() -> bytes:
     a.emit(0xEC000828)  # fsubs f0, f0, f1
     a.emit(0xD0030004)  # stfs f0, 4(r3)
     a.label("caveH_done")
-    for i, reg in enumerate(range(3, 11)):
-        a.emit(lwz(reg, 0x40 + 4 * i, 1))
     a.emit(lwz(11, 0x60, 1))
     a.emit(lwz(0, 0x68, 1))
     a.emit(addi(1, 1, 0x60))
@@ -641,6 +675,14 @@ def build_cave() -> bytes:
     # inRect 0x70, tabBar 0x80, bg 0x90, fill 0xa0, capsImg 0xb0,
     # fillImg 0xb4, destRect 0xb8, srcRect 0xc8, color 0xd8,
     # float consts 0xe0=2.0 0xe4=4.0 0xe8=10.0 0xec=8.0 0xf0=1.0.
+    # fetch_kind(r10=kind, r11=subfield) -> r3 = theme image (tail-call)
+    a.label("fetch_kind")
+    a.emit(mr(3, 10))
+    a.emit(addi(4, 0, 0))
+    a.emit(mr(5, 11))
+    a.emit(addi(6, 0, 0))
+    a.emit(addi(7, 0, 1))
+    a.branch("b", TAB_CAPS_WRAPPER)
     a.label("caveI")
     a.emit(mflr(0))
     a.emit(stw(0, 8, 1))
@@ -648,10 +690,6 @@ def build_cave() -> bytes:
     for i, reg in enumerate(range(3, 10)):
         a.emit(stw(reg, 0x40 + 4 * i, 1))
     a.emit(stw(12, 0x64, 1))
-    a.emit(stw(6, 0x70, 1))
-    a.emit(stw(7, 0x74, 1))
-    a.emit(stw(8, 0x78, 1))
-    a.emit(stw(9, 0x7C, 1))
     # float constants (bit patterns) into slots 0xe0..0xf0 via r11
     for slot, bits in ((0xE0, 0x40000000), (0xE4, 0x40800000),
                        (0xE8, 0x41200000), (0xEC, 0x41000000),
@@ -681,12 +719,9 @@ def build_cave() -> bytes:
     # pane fill: tile Tab Pane Fill image (kind 109, subfield 0x2000),
     # window-aligned like Jaguar (convertPoint phase).  Rows are
     # uniform across x, so one stretched draw per 8px row band.
-    a.emit(addi(3, 0, 109))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(5, 0, 0x2000))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 109))
+    a.emit(addi(11, 0, 0x2000))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xF8, 1))  # paneImg
     # pt = [self convertPoint:{0,0} toView:nil] -> buf 0x110 (x,y)
     a.emit(addi(3, 1, 0x110))
@@ -770,6 +805,22 @@ def build_cave() -> bytes:
     a.emit(stw(11, 0xC0, 1))
     a.emit(lwz(11, 0xEC, 1))
     a.emit(stw(11, 0xC4, 1))
+    # clip tile bands to fillRect (band overshoot above/below fillRect
+    # otherwise paints over the tab bottoms and bottom frame strip)
+    a.load_cell(3, CLS_GRAPHICS_CONTEXT)
+    a.load_cell(4, SEL_CURRENT_CONTEXT)
+    a.bl(STUB_MSGSEND)
+    a.load_cell(4, SEL_GRAPHICS_PORT)
+    a.bl(STUB_MSGSEND)
+    a.emit(stw(3, 0x134, 1))
+    a.emit(lwz(3, 0x134, 1))
+    a.bl(STUB_SAVE_GSTATE)
+    a.emit(lwz(3, 0x134, 1))
+    a.emit(lwz(4, 0xA0, 1))
+    a.emit(lwz(5, 0xA4, 1))
+    a.emit(lwz(6, 0xA8, 1))
+    a.emit(lwz(7, 0xAC, 1))
+    a.bl(STUB_CLIP_RECT)
     a.label("caveI_tileloop")
     # Bands via drawslice (it flips the CTM around the dest centre,
     # i.e. the band centre, matching the old inline flip exactly).
@@ -784,8 +835,8 @@ def build_cave() -> bytes:
     a.emit(lfs_word(1, 1, 0x124))
     a.emit(0xFC010000)  # fcmpu cr0, f1, f0 (bottom vs anchor)
     a.bge("caveI_tileloop")
-    # (no clip: band overshoot is painted over by the frame strips
-    # below; costs a few bottom-strip rows of alpha-over-pattern)
+    a.emit(lwz(3, 0x134, 1))
+    a.bl(STUB_RESTORE_GSTATE)
     # Pane frame from kind-109 slices (drawn after the tile fill;
     # tiles are clipped to fillRect so strips composite over the
     # window background like Jaguar):
@@ -795,29 +846,20 @@ def build_cave() -> bytes:
     # 0x4000 -> slot 0xB4).  bg rect at 0x90 (x,y,w,h); strips are
     # outside fillRect so drawing order vs the tile fill is free.
     # fromRect y is in image coords (bottom-left origin).
-    a.emit(addi(3, 0, 109))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.emit(addi(5, 0, 0x5000))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 109))
+    a.emit(addi(11, 0, 0x5000))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xB0, 1))
-    a.emit(addi(3, 0, 109))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.emit(addi(5, 0, 0x4000))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 109))
+    a.emit(addi(11, 0, 0x4000))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xB4, 1))
     # Corner pieces from the 42x38 corner slice (subfield 0 -> 0xD8;
     # tile ctx no longer needed).  Slots still hold top-strip
     # dest/src; corners reuse them (dest y/h and src y/w/h per piece).
-    a.emit(addi(3, 0, 109))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.emit(addi(5, 0, 0))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 109))
+    a.emit(addi(11, 0, 0))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xD8, 1))
     # left strip: dest (bg.x, bg.y+7, 10, bg.h-20), src (0,0,10,8)
     a.emit(lfs_word(0, 1, 0x90))
@@ -962,19 +1004,13 @@ def build_cave() -> bytes:
     a.emit(lwz(3, 0xD8, 1))
     a.bl("drawslice")
     # fetch bar caps/fill images (kind 108, subfield 0x200)
-    a.emit(addi(3, 0, 108))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(5, 0, 0x200))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 108))
+    a.emit(addi(11, 0, 0x200))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xB0, 1))
-    a.emit(addi(3, 0, 108))
-    a.emit(addi(4, 0, 0))
-    a.emit(addi(5, 0, 0x2200))
-    a.emit(addi(6, 0, 0))
-    a.emit(addi(7, 0, 1))
-    a.bl(TAB_CAPS_WRAPPER)
+    a.emit(addi(10, 0, 108))
+    a.emit(addi(11, 0, 0x2200))
+    a.bl("fetch_kind")
     a.emit(stw(3, 0xB4, 1))
     # Bar caps+fill+caps across the tab-bar rect via drawslice
     # (flips CTM around each piece's dest centre; all pieces share
@@ -1084,51 +1120,44 @@ def build_cave() -> bytes:
     a.emit(lwz(11, 0x138, 1))
     a.emit(0x7D6803A6)  # mtlr r11
     a.emit(blr_word())
-    # Cave J: _drawThemeTab:withState:inRect: intercept for top tabs
-    # in key windows.  Tiger's worker draws segmented pills (caps at
-    # natural width, fill between them, right cap outside the rect);
-    # Jaguar draws continuous raised tabs.  Draw caps+fill ourselves
-    # with Jaguar geometry (28px caps, fill overlapping cap inner
-    # edges by 8px each side), then call the original clipped to the
-    # title rect so it draws only the label.  Non-top tabs and
-    # inactive windows fall through to the original untouched.
-    # Entry ABI: r3=self, r4=sel, r5=item, r6-r9=inRect (bounds).
-    # Frame (-0x140): 0x70 self, 0x78 item, 0x7c-0x88 saved r6-r9,
-    # 0x90 window, 0x98 var, 0xa0 tabRect, 0xb0 titleRect, 0xb8 dest,
-    # 0xc8 src, 0xd8 capsImg, 0xdc fillColor, 0xe4 clip flag,
-    # consts 0xe8=10.0 0xf0=1.0 0xf4=0.0 0xf8=28.0 0xfc=-1.0
-    # (drawslice slots 0x130/0x134/0x138 shared; ctx left in 0x134
-    # by the last drawslice is reused for save/clip/restore below).
+    # Cave J: _drawThemeTab:withState:inRect: intercept for top tabs.
+    # Tiger's worker draws segmented pills; Puma/Jaguar draw continuous
+    # raised tabs: caps (kind 106 28x27 selected / kind 107 24x25
+    # unselected, full image at rect.y-2), pattern fill over
+    # (rect.x+capW/2, rect.y-2, rect.w-capW, imgH) with pattern phase
+    # at the fill origin (phaseY = fill.y+2 puts the tile outline row
+    # on the fill top), then the label via
+    # drawInRect:withAttributes: in the title rect.  Non-top tabs fall
+    # through to the original untouched.  Selector/global loads are
+    # r12-relative (anchor = _drawThemeTab TU PIC 0x93996A00, saved at
+    # 0x94 and reloaded after calls that may clobber r12).
+    # Entry ABI: r3=self, r4=sel, r5=item, r6=state, r7-r10=inRect.
+    # Frame (-0x140): 0x70 self, 0x78 item, 0x7c state, 0x80-0x88 rect,
+    # 0x94 saved r12, 0x98 var, 0x9c kind, 0xa0 tabRect, 0xb0 titleRect,
+    # 0xb8 dest, 0xc8 src, 0xd8 capsImg, 0xdc fillColor, 0xe0=2.0,
+    # 0xe4 capWf, 0xe8 imgHf, 0xec fillofff, 0xf0=1.0, 0xf4=0.0,
+    # 0xfc=-1.0, 0x100 font, 0x104 dict, 0x108 label.
     a.label("caveJ")
     a.emit(mflr(0))
     a.emit(stw(0, 8, 1))
     a.emit(stwu(1, -0x140, 1))
     a.emit(stw(3, 0x70, 1))
     a.emit(stw(5, 0x78, 1))
-    a.emit(stw(6, 0x7C, 1))
-    a.emit(stw(7, 0x80, 1))
-    a.emit(stw(8, 0x84, 1))
-    a.emit(stw(9, 0x88, 1))
-    a.emit(stw(12, 0x94, 1))  # PIC to restore after caveH call
-    a.emit(lis_word(11, 0x4120))
-    a.emit(stw(11, 0xE8, 1))
-    a.emit(lis_word(11, 0x3F80))
-    a.emit(stw(11, 0xF0, 1))
+    a.emit(stw(12, 0x94, 1))
     a.emit(addi(11, 0, 0))
-    a.emit(stw(11, 0xF4, 1))
-    a.emit(stw(11, 0xE4, 1))  # clip flag = 0
-    a.emit(lis_word(11, 0x41A8))
-    a.emit(stw(11, 0xF8, 1))
+    a.emit(stw(11, 0xF4, 1))  # 0.0
+    a.emit(lis_word(11, 0x3F80))
+    a.emit(stw(11, 0xF0, 1))  # 1.0
     a.emit(lis_word(11, 0xBF80))
-    a.emit(stw(11, 0xFC, 1))
+    a.emit(stw(11, 0xFC, 1))  # -1.0
+    a.emit(lis_word(11, 0x4000))
+    a.emit(stw(11, 0xE0, 1))  # 2.0
     # top tabs only? tabViewType ivar at self+0x5c must be 0
     a.emit(lwz(11, 0x70, 1))
     a.emit(lwz(11, 0x5C, 11))
     a.emit(cmpwi(11, 0))
     a.bne("caveJ_orig")
-    # tabRect via caveH (adjusted rect to 0xA0).  caveH's orig body
-    # needs its own TU PIC in r12 (0x93996820, from its _tabRect
-    # selector load at body+0x2c); save/restore ours around the call.
+    # tabRect via caveH (adjusted rect to 0xA0)
     a.load_abs(12, 0x93996820)
     a.emit(addi(3, 1, 0xA0))
     a.emit(lwz(4, 0x70, 1))
@@ -1140,117 +1169,158 @@ def build_cave() -> bytes:
     a.emit(lwz(11, 0x1C, 11))
     a.emit(0x696B0001)  # xori r11,r11,1
     a.emit(stw(11, 0x98, 1))
-    # fetch caps image + fill color (kind 106/107, subfield 0x200)
-    a.emit(lwz(11, 0x98, 1))
     a.emit(addi(3, 0, 107))
-    a.emit(subf_word(3, 11, 3))  # kind = 107 - var (106 fg / 107 sec)
+    a.emit(subf_word(3, 11, 3))  # kind = 107 - var (106 sel / 107 un)
+    a.emit(stw(3, 0x9C, 1))
+    # fetch caps image + fill colour (kind, part 0, subfield 0x200)
+    a.emit(lwz(3, 0x9C, 1))
     a.emit(addi(4, 0, 0))
     a.emit(addi(5, 0, 0x200))
     a.emit(addi(6, 0, 0))
     a.emit(lwz(7, 0x98, 1))
     a.bl(TAB_CAPS_WRAPPER)
     a.emit(stw(3, 0xD8, 1))
-    a.emit(lwz(11, 0x98, 1))
-    a.emit(addi(3, 0, 107))
-    a.emit(subf_word(3, 11, 3))
+    a.emit(lwz(3, 0x9C, 1))
     a.emit(addi(4, 0, 0))
     a.emit(addi(5, 0, 0x200))
     a.emit(addi(6, 0, 0))
     a.emit(lwz(7, 0x98, 1))
     a.bl(TAB_FILL_WRAPPER)
     a.emit(stw(3, 0xDC, 1))
-    # left cap: dest (rect.x, rect.y, 28, rect.h), src (0,0,28,25)
+    # per-kind geometry floats from var (1=selected):
+    # capW 24+4v, imgH 25+2v, filloff 12+2v (float-bit arithmetic:
+    # +4.0 = +0x200000 in bits, +2.0 = +0x100000 for these values)
+    a.emit(lwz(11, 0x98, 1))
+    a.emit(slwi_word(11, 11, 21))  # var * 0x200000
+    a.emit(lis_word(3, 0x41C0))
+    a.emit(add_word(3, 3, 11))
+    a.emit(stw(3, 0xE4, 1))
+    a.emit(lis_word(3, 0x4140))
+    a.emit(add_word(3, 3, 11))
+    a.emit(stw(3, 0xEC, 1))  # filloff 12+2v (full var<<21 term)
+    a.emit(srwi_word(11, 11, 1))  # var * 0x100000
+    a.emit(lis_word(3, 0x41C8))
+    a.emit(add_word(3, 3, 11))
+    a.emit(stw(3, 0xE8, 1))
+    a.label("caveJ_caps")
+    # left cap: dest (rect.x, rect.y-2, capW, imgH), src full image
     a.emit(lfs_word(0, 1, 0xA0))
     a.emit(stfs_word(0, 1, 0xB8))
     a.emit(lfs_word(0, 1, 0xA4))
+    a.emit(lfs_word(1, 1, 0xE0))
+    a.emit(fsubs_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0xBC))
-    a.emit(lwz(11, 0xF8, 1))
+    a.emit(lwz(11, 0xE4, 1))
     a.emit(stw(11, 0xC0, 1))
-    a.emit(lfs_word(0, 1, 0xAC))
-    a.emit(stfs_word(0, 1, 0xC4))
+    a.emit(lwz(11, 0xE8, 1))
+    a.emit(stw(11, 0xC4, 1))
     a.emit(lwz(11, 0xF4, 1))
     a.emit(stw(11, 0xC8, 1))
     a.emit(stw(11, 0xCC, 1))
-    a.emit(lwz(11, 0xF8, 1))
+    a.emit(lwz(11, 0xE4, 1))
     a.emit(stw(11, 0xD0, 1))
-    a.emit(lis_word(11, 0x41C8))
+    a.emit(lwz(11, 0xE8, 1))
     a.emit(stw(11, 0xD4, 1))
     a.emit(lwz(3, 0xD8, 1))
     a.bl("drawslice")
-    # right cap (same symmetric image, unflipped; fill covers its
-    # inner edge): dest (rect.right-28, rect.y, 28, rect.h)
+    # right cap: dest (rect.right-capW, rect.y-2, capW, imgH)
     a.emit(lfs_word(0, 1, 0xA0))
     a.emit(lfs_word(1, 1, 0xA8))
     a.emit(fadds_word(0, 0, 1))
-    a.emit(lfs_word(1, 1, 0xF8))
+    a.emit(lfs_word(1, 1, 0xE4))
     a.emit(fsubs_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0xB8))
     a.emit(lwz(3, 0xD8, 1))
     a.bl("drawslice")
-    # fill: pattern image (from fill color) drawn over
-    # (rect.x+20, rect.y, rect.w-40, rect.h); src (0,0,8,25) puts the
-    # tile outline row at the dest top (pattern phase would drift)
+    # fill: pattern colour over (rect.x+off, rect.y, rect.w-capW,
+    # imgH-2); dest top at the outline row (tile rows 0/1 above it
+    # render dark in Tiger's pattern fill, so clip them by starting
+    # the fill rect at rect.y).  Phase puts the outline on dest top.
     a.emit(lfs_word(0, 1, 0xA0))
-    a.emit(lfs_word(1, 1, 0xE8))
-    a.emit(fadds_word(0, 0, 1))
-    a.emit(lfs_word(1, 1, 0xE8))
+    a.emit(lfs_word(1, 1, 0xEC))
     a.emit(fadds_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0xB8))
     a.emit(lfs_word(0, 1, 0xA8))
-    a.emit(lfs_word(1, 1, 0xE8))
-    a.emit(fsubs_word(0, 0, 1))
-    a.emit(lfs_word(1, 1, 0xE8))
+    a.emit(lfs_word(1, 1, 0xE4))
     a.emit(fsubs_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0xC0))
+    a.emit(lfs_word(0, 1, 0xA4))
+    a.emit(stfs_word(0, 1, 0xBC))  # dest.y = rect.y
+    a.emit(lfs_word(0, 1, 0xE8))
+    a.emit(lfs_word(1, 1, 0xE0))
+    a.emit(fsubs_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0xC4))  # dest.h = imgH - 2
+    a.emit(lwz(12, 0x94, 1))
     a.emit(lwz(3, 0xDC, 1))
-    a.load_cell(4, SEL_PATTERNIMAGE_CELL)
+    a.load_cell_r12(4, SEL_SET_CELL)
     a.bl(STUB_MSGSEND)
-    a.emit(stw(3, 0xEC, 1))
-    a.emit(lis_word(11, 0x4100))
-    a.emit(stw(11, 0xD0, 1))
-    a.emit(lwz(3, 0xEC, 1))
-    a.bl("drawslice")
-    # title rect for the label clip (Tiger title rects sit 2px low)
-    a.emit(addi(3, 1, 0xB0))
-    a.emit(lwz(4, 0x70, 1))
-    a.load_cell(5, SEL_TITLERECT_CELL)
-    a.emit(lwz(6, 0x78, 1))
-    a.bl(STUB_MSGSEND_STRET)
-    # save gstate, clip to title rect (flag slot already 0)
-    a.emit(lwz(3, 0x134, 1))
-    a.bl(STUB_SAVE_GSTATE)
-    a.emit(lwz(3, 0x134, 1))
-    a.emit(lwz(4, 0xB0, 1))
-    a.emit(lwz(5, 0xB4, 1))
-    a.emit(lwz(6, 0xB8, 1))
-    a.emit(lwz(7, 0xBC, 1))
-    a.bl(STUB_CLIP_RECT)
-    a.label("caveJ_doorig")
-    a.emit(lwz(3, 0x70, 1))
-    a.emit(lwz(5, 0x78, 1))
-    a.emit(lwz(6, 0x7C, 1))
-    a.emit(lwz(7, 0x80, 1))
-    a.emit(lwz(8, 0x84, 1))
-    a.emit(lwz(9, 0x88, 1))
-    a.load_abs(12, 0x93996A00)
-    a.emit(bl_word(a.cur, a.cur + 4))
-    a.emit(mflr(11))
-    a.emit(addi(0, 11, 16))
-    a.bl(TAB_DRAW_ENTRY + 4)
-    a.emit(lwz(11, 0xE4, 1))
+    # CGContextSetPatternPhase(ctx, phase): CGSize words in r4/r5.
+    # phaseY offset per kind (tile periods 27 sel / 25 un):
+    # dest.y+11 selected, dest.y+23 unselected (outline on fill top).
+    a.emit(lwz(11, 0x98, 1))
     a.emit(cmpwi(11, 0))
-    a.bne("caveJ_exit")
+    a.beq("caveJ_phun")
+    a.emit(lis_word(11, 0x4110))
+    a.emit(stw(11, 0xF8, 1))  # sel phaseoff 9.0
+    # dest top down 1 (sel): clip pattern row0 above the outline
+    a.emit(lfs_word(0, 1, 0xBC))
+    a.emit(lfs_word(1, 1, 0xF0))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0xBC))
+    a.emit(lfs_word(0, 1, 0xC4))
+    a.emit(lfs_word(1, 1, 0xE0))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0xC4))  # sel dest.h += 2 (fill bottom rows)
+    a.b("caveJ_phdone")
+    a.label("caveJ_phun")
+    a.emit(lis_word(11, 0x41B8))
+    a.emit(stw(11, 0xF8, 1))  # un phaseoff 23.0
+    # dest top down 2 (un): clip pattern rows0/1 above the outline
+    a.emit(lfs_word(0, 1, 0xBC))
+    a.emit(lfs_word(1, 1, 0xE0))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0xBC))
+    a.label("caveJ_phdone")
+    a.emit(lwz(11, 0x98, 1))
+    a.emit(slwi_word(11, 11, 21))  # var * 0x200000 (1.0 ulp step at 4.0)
+    a.emit(lis_word(3, 0x4080))
+    a.emit(add_word(3, 3, 11))  # phaseXoff bits = 4.0 + 2*var
+    a.emit(stw(3, 0x9C, 1))
     a.emit(lwz(3, 0x134, 1))
-    a.bl(STUB_RESTORE_GSTATE)
+    a.emit(lfs_word(0, 1, 0xB8))
+    a.emit(lfs_word(1, 1, 0x9C))
+    a.emit(fsubs_word(0, 0, 1))  # phaseX = dest.x - phaseXoff
+    a.emit(stfs_word(0, 1, 0xC8))
+    a.emit(lwz(4, 0xC8, 1))
+    a.emit(lfs_word(0, 1, 0xBC))
+    a.emit(lfs_word(1, 1, 0xF8))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0xC8))
+    a.emit(lwz(5, 0xC8, 1))
+    a.bl(STUB_SET_PATTERN_PHASE)
+    a.emit(lwz(3, 0xB8, 1))
+    a.emit(lwz(4, 0xBC, 1))
+    a.emit(lwz(5, 0xC0, 1))
+    a.emit(lwz(6, 0xC4, 1))
+    a.bl(FILL_RECT_HELPER)
+    # (no label draw: NSTabView draws the label itself after
+    # _drawThemeTab: returns, at the original title-rect position)
     a.label("caveJ_exit")
     a.emit(lwz(0, 0x148, 1))
     a.emit(addi(1, 1, 0x140))
     a.emit(0x7C0803A6)  # mtlr r0
     a.emit(blr_word())
     a.label("caveJ_orig")
-    a.emit(addi(11, 0, 1))
-    a.emit(stw(11, 0xE4, 1))
     a.b("caveJ_doorig")
+    a.label("caveJ_doorig")
+    # entry args (r3-r10) are untouched on this path: the branch here
+    # precedes every instruction that writes them
+    a.load_abs(12, 0x93996A00)
+    a.emit(bl_word(a.cur, a.cur + 4))
+    a.emit(mflr(11))
+    a.emit(addi(0, 11, 16))
+    a.bl(TAB_DRAW_ENTRY + 4)
+    a.b("caveJ_exit")
     a.label("caveI_done")
     a.emit(lwz(0, 0x148, 1))
     a.emit(addi(1, 1, 0x140))
