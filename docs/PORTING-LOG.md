@@ -1515,6 +1515,17 @@ Remaining Tiger work:
     HIToolbox `d81bd900...`, real AppKit `8ced7011...` / HIToolbox
     `7c8ad485...`), post-reboot health clean, and the real Finder
     toolbar padding confirmed centred.
+  - Reboot-wait bug found via real-Mac revert: `reboot_and_wait` ran
+    `/sbin/shutdown -r +1` in the foreground (it blocks until shutdown,
+    so the SSH command timed out after 15s), then `wait_up()` immediately
+    reconnected during the 60s notice window and reported "Guest is back
+    up" before the machine actually went down; revert.py returned and
+    verified pre-reboot, so the real Mac appeared not to reboot.  Fix:
+    run shutdown in the background with stdio redirected, wait for SSH
+    to actually fail (new `WAIT_DOWN_TIMEOUT`, default 180s) before
+    calling `wait_up()`.  Verified on the Tiger VM: reboot_and_wait took
+    ~105s with `kern.boottime` changed; full `revert.py tiger` then
+    restored, rebooted itself, and verified pristine MD5s (load 1.32).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 

@@ -979,12 +979,41 @@ class Remote(SSHClient):
         # system-file replacements.  `shutdown -r now` kills mapped daemons
         # abruptly and correlated with intermittent first-boot-after-deploy
         # hangs / sys-CPU storms on Tiger 10.4.11.
-        payload = (self.sudo_pass + "\nsync\n/sbin/shutdown -r +1\n").encode()
+        # Run shutdown in the background with all stdio redirected: the
+        # foreground shutdown command blocks until reboot (so the SSH command
+        # timed out after 15s), and the old wait_up() then reconnected while
+        # the machine was still in the 60s notice window, reporting "back up"
+        # before it ever went down (real Mac never appeared to reboot in
+        # revert.py/deploy.py).
+        payload = (
+            self.sudo_pass
+            + "\nsync\n(/sbin/shutdown -r +1 </dev/null >/dev/null 2>&1 &)\n"
+        ).encode()
         try:
-            self.run("sudo -K; sudo -S sh", data=payload, timeout=15)
+            self.run("sudo -K; sudo -S sh", data=payload, timeout=20)
         except subprocess.TimeoutExpired:
             pass
         print("Waiting for guest to reboot...")
+        # First wait for SSH to actually go away (the +1 notice can take a
+        # minute), then wait for it to come back.
+        down_timeout = int(self.cfg.get("WAIT_DOWN_TIMEOUT", "180"))
+        deadline = time.time() + down_timeout
+        went_down = False
+        while time.time() < deadline:
+            time.sleep(2)
+            try:
+                proc = self.run("echo UP", timeout=10)
+                if proc.returncode != 0 or b"UP" not in proc.stdout:
+                    went_down = True
+                    break
+            except subprocess.TimeoutExpired:
+                went_down = True
+                break
+        if not went_down:
+            raise SystemExit(
+                "Guest did not go down for reboot within "
+                f"{down_timeout}s; reboot it manually and verify."
+            )
         self.wait_up()
         print("Guest is back up.")
 
