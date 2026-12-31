@@ -56,6 +56,15 @@ tiled fill (8x27/8x25, full height incl. alpha rows) between them;
 labels are left to NSTabView's own _drawOrientedLabel: draw.  All
 image slices go through a shared drawslice routine (NSImage
 drawInRect:fromRect: with CTM flip) and a shared tileslice loop.
+Inactive windows use Puma's inactive tab art: selected foreground tabs
+and the tab bar fetch theme variation 7 (inactive), with the inactive
+selected fill fetched from theme part 3 (pxm#2399); unselected tabs
+stay variation 0.  The key/app-active state is read directly from the
+NSView window ivar (+0x30), NSWindow flags (+0x70 bit 0x08000000) and
+NSApp+0x34 bit 0x20000000.  NSTabView -_windowChangedKeyState is
+patched to call setNeedsDisplay:YES instead of redrawing only
+_themeTabAndBarArea, so the bar and tabs both repaint when the window
+gains/loses key status.
 
 In addition, the patch makes a held default push button render
 Puma's dark pressed appearance: the rounded-bezel pulse path's
@@ -98,12 +107,12 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "bfc72fa22f39834f1f5ff60167a4309f",
-    "3a0b176dd3e8cea67364f9b3248088d0": "650c6ec24d2d4e57ec756ca25da4a138",
+    "fc21c17e608a4e81d9fc995e9340b76e": "a03ed922b0de1214393f0134d0efe6e4",
+    "3a0b176dd3e8cea67364f9b3248088d0": "8ced7011131f5830f3cd3b70750cf76e",
 }
 
 TEXT_VMADDR = 0x93789000
-CAVE_VMADDR = 0x9378a280  # header padding zero run (file offset 0x1280)
+CAVE_VMADDR = 0x9378a26c  # header padding zero run (file offset 0x126c)
 CAVE_FO = CAVE_VMADDR - TEXT_VMADDR
 TEXT_SECTION_FO = 0x1eb0  # __text starts here; cave must stay before it
 
@@ -205,6 +214,16 @@ CLS_NSCOLOR_CELL = 0xA37CD7F0
 FILL_RECT_HELPER = 0x937D9514  # internal _NSRectFill (rect words in r3-r6)
 FRAME_RECT_HELPER = 0x938AE074  # internal _NSFrameRect (rect words in r3-r6)
 
+# NSTabView -_windowChangedKeyState invalidates only _themeTabAndBarArea
+# (Tiger's tab strip excludes the Puma-style bar): redirect its final
+# setNeedsDisplayInRect: call to setNeedsDisplay:YES so the whole tab view
+# (caveI bar + caveJ tabs) redraws when the window key state changes.
+KEY_REDRAW_SEL_SITE = 0x938A6E90
+KEY_REDRAW_SEL_OLD = 0x8084D0A8  # lwz r4,-0x2f58(r4) = setNeedsDisplayInRect:
+KEY_REDRAW_SEL_NEW_DISP = -0x3F38  # cell 0xA37C2EC4 = setNeedsDisplay:
+KEY_REDRAW_ARG_SITE = 0x938A6E98
+KEY_REDRAW_ARG_OLD = 0x7CBD84AA  # lswi r5,r29,0x10 (rect arg)
+KEY_REDRAW_ARG_NEW = 0x38A00001  # li r5,1
 TAB_WORD_SITES = {
     0x93996B8C: (0x3BDE008A, 0x3BDE006A),  # _drawThemeTab: addi r30,r30,138 -> 106
     0x93996CB0: (0x3BC0008A, 0x3BC0006A),  # _drawThemeTab: li r30,138 -> 106
@@ -484,7 +503,7 @@ class Asm:
 
 def build_cave() -> bytes:
     a = Asm(CAVE_VMADDR)
-    lit_base = CAVE_VMADDR + 0xC30
+    lit_base = 0x9378aeb0  # __text start (end of header padding)
 
     def load_lit(reg: int, index: int, floating: bool = False) -> None:
         a.load_abs(11, lit_base + index * 4)
@@ -707,6 +726,10 @@ def build_cave() -> bytes:
     a.emit(mr(5, 11))
     a.emit(addi(6, 0, 0))
     a.emit(addi(7, 0, 1))
+    a.emit(cmpwi(10, 108))
+    a.bne("fetch_kind_tail")
+    a.emit(lwz(7, 0x104, 1))
+    a.label("fetch_kind_tail")
     a.branch("b", TAB_CAPS_WRAPPER)
     a.label("caveI")
     a.emit(mflr(0))
@@ -716,7 +739,7 @@ def build_cave() -> bytes:
         a.emit(stw(reg, 0x40 + 4 * i, 1))
     a.emit(stw(12, 0x64, 1))
     # float constants (bit patterns) into slots 0xe0..0xf0 via r11
-    for slot, bits in ((0xE0, 0x40000000), (0xE4, 0x40800000),
+    for slot, bits in ((0xE0, 0x40000000),
                        (0xE8, 0x41200000), (0xEC, 0x41000000),
                        (0xF0, 0x3F800000)):
         a.emit(lis_word(11, (bits >> 16) & 0xFFFF))
@@ -758,17 +781,31 @@ def build_cave() -> bytes:
     a.bl(STUB_MSGSEND_STRET)
     # win = [self window]; cv = [win contentView];
     # cr = [cv bounds] -> buf 0x118 (x,y,w,h); cr.h used below.
-    a.emit(lwz(11, 0x40, 1))
-    a.emit(mr(3, 11))
-    a.load_cell(4, SEL_WINDOW_CELL)
-    a.bl(STUB_MSGSEND)
-    a.emit(stw(3, 0xD8, 1))  # reuse slot: window (paneImg kept at 0xF8)
-    a.emit(lwz(3, 0xD8, 1))
+    a.emit(lwz(3, 0x40, 1))
+    a.emit(lwz(3, 0x30, 3))  # [self window] = NSView _window ivar
+    # inactive tab-window art: kind-108 bar caps/fill use variation 7
+    # when the window is not key (or the app is inactive), else 1.
+    # NSWindow flags +0x70 bit 0x08000000 matches -[NSWindow
+    # isKeyWindow]; NSApp isActive is bit 0x20000000 of NSApp+0x34.
+    # NSApp global address is reached relative to the saved method
+    # r12 anchor (0x93954800) for dyld-slide safety.
+    a.emit(lwz(11, 0x70, 3))
+    a.emit(0x74000000 | (11 << 21) | 0x0800)  # andis. r0,r11,0x800
+    a.emit(addi(11, 0, 6))
+    a.beq("caveI_key_store")
+    a.load_abs(12, 0xA3789078)  # NSApp global (AppKit __DATA)
+    a.emit(lwz(12, 0, 12))      # NSApp
+    a.emit(lwz(12, 0x34, 12))
+    a.emit(0x74000000 | (12 << 21) | 0x2000)  # andis. r0,r12,0x2000
+    a.beq("caveI_key_store")
+    a.emit(addi(11, 0, 0))
+    a.label("caveI_key_store")
+    a.emit(addi(11, 11, 1))   # 7 inactive / 1 active
+    a.emit(stw(11, 0x104, 1))
     a.load_cell(4, SEL_CONTENTVIEW_CELL)
     a.bl(STUB_MSGSEND)
-    a.emit(stw(3, 0xD8, 1))  # contentView
+    a.emit(mr(4, 3))
     a.emit(addi(3, 1, 0x118))
-    a.emit(lwz(4, 0xD8, 1))
     a.load_cell(5, SEL_BOUNDS_CELL)
     a.bl(STUB_MSGSEND_STRET)
     # flippedOrigin = cr.h - pt.y -> 0x128 (pt.y is the window
@@ -832,10 +869,12 @@ def build_cave() -> bytes:
     a.emit(stw(11, 0xC4, 1))
     # clip tile bands to fillRect (band overshoot above/below fillRect
     # otherwise paints over the tab bottoms and bottom frame strip)
-    a.load_cell(3, CLS_GRAPHICS_CONTEXT)
-    a.load_cell(4, SEL_CURRENT_CONTEXT)
+    a.emit(lwz(12, 0x64, 1))
+    a.load_cell_r12(3, CLS_GRAPHICS_CONTEXT, anchor=0x93954800)
+    a.load_cell_r12(4, SEL_CURRENT_CONTEXT, anchor=0x93954800)
     a.bl(STUB_MSGSEND)
-    a.load_cell(4, SEL_GRAPHICS_PORT)
+    a.emit(lwz(12, 0x64, 1))
+    a.load_cell_r12(4, SEL_GRAPHICS_PORT, anchor=0x93954800)
     a.bl(STUB_MSGSEND)
     a.emit(stw(3, 0x134, 1))
     a.emit(lwz(3, 0x134, 1))
@@ -958,14 +997,13 @@ def build_cave() -> bytes:
     a.emit(lfs_word(1, 1, 0xF8))
     a.emit(fsubs_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0xC0))
-    a.emit(lis_word(11, 0x4150))  # 13.0
-    a.emit(stw(11, 0xC4, 1))
     a.emit(lwz(11, 0xF4, 1))
     a.emit(stw(11, 0xC8, 1))
     a.emit(stw(11, 0xCC, 1))
     a.emit(lwz(11, 0xEC, 1))
     a.emit(stw(11, 0xD0, 1))
-    a.emit(lis_word(11, 0x4150))
+    a.emit(lis_word(11, 0x4150))  # 13.0
+    a.emit(stw(11, 0xC4, 1))
     a.emit(stw(11, 0xD4, 1))
     a.emit(lwz(3, 0xB4, 1))
     a.bl("drawslice")
@@ -1004,23 +1042,21 @@ def build_cave() -> bytes:
     a.emit(stfs_word(0, 1, 0xC0))
     a.emit(lfs_word(0, 1, 0x94))
     a.emit(stfs_word(0, 1, 0xBC))
-    a.emit(lis_word(11, 0x40E0))  # 7.0
-    a.emit(stw(11, 0xC4, 1))
     a.emit(lwz(11, 0xF4, 1))
     a.emit(stw(11, 0xC8, 1))
     a.emit(lwz(11, 0xEC, 1))
     a.emit(stw(11, 0xD0, 1))
     a.emit(lis_word(11, 0x41F8))  # 31.0 (0x41F80000)
     a.emit(stw(11, 0xCC, 1))
-    a.emit(lis_word(11, 0x40E0))
+    a.emit(lis_word(11, 0x40E0))  # 7.0
+    a.emit(stw(11, 0xC4, 1))
     a.emit(stw(11, 0xD4, 1))
     a.emit(lwz(3, 0xB4, 1))
     a.bl("drawslice")
     # TL corner: dest (bg.x, bg.y, 21, 7), src (0,31,21,7)
+    # (src.x=0 still in 0xC8 from top strip)
     a.emit(lfs_word(0, 1, 0x90))
     a.emit(stfs_word(0, 1, 0xB8))
-    a.emit(lwz(11, 0xF4, 1))
-    a.emit(stw(11, 0xC8, 1))
     a.emit(lis_word(11, 0x41A8))
     a.emit(stw(11, 0xC0, 1))
     a.emit(stw(11, 0xD0, 1))
@@ -1068,26 +1104,21 @@ def build_cave() -> bytes:
     a.emit(stfs_word(0, 1, 0xB8))
     a.emit(lwz(3, 0xB0, 1))
     a.bl("drawslice")
-    # caps right: dest x = bar.x + bar.w - 1
-    a.emit(lfs_word(0, 1, 0x80))
-    a.emit(lfs_word(1, 1, 0x88))
-    a.emit(fadds_word(0, 0, 1))
-    a.emit(lfs_word(1, 1, 0xF0))
-    a.emit(fsubs_word(0, 0, 1))
-    a.emit(stfs_word(0, 1, 0xB8))
-    a.emit(lwz(3, 0xB0, 1))
-    a.bl("drawslice")
-    # fill: tiled 8px from bar.x+1 to bar.x+bar.w-1
-    a.emit(lfs_word(0, 1, 0x80))
-    a.emit(lfs_word(1, 1, 0xF0))
-    a.emit(fadds_word(0, 0, 1))
-    a.emit(stfs_word(0, 1, 0x120))
+    # end = bar.x + bar.w - 1; caps right dest x = end
     a.emit(lfs_word(0, 1, 0x80))
     a.emit(lfs_word(1, 1, 0x88))
     a.emit(fadds_word(0, 0, 1))
     a.emit(lfs_word(1, 1, 0xF0))
     a.emit(fsubs_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0x124))
+    a.emit(stfs_word(0, 1, 0xB8))
+    a.emit(lwz(3, 0xB0, 1))
+    a.bl("drawslice")
+    # fill: tiled 8px from bar.x+1 to end (0x124)
+    a.emit(lfs_word(0, 1, 0x80))
+    a.emit(lfs_word(1, 1, 0xF0))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 1, 0x120))
     a.emit(lwz(3, 0xB4, 1))
     a.bl("tileslice")
     a.b("caveI_done")
@@ -1243,8 +1274,9 @@ def build_cave() -> bytes:
     a.emit(lwz(11, 0x5C, 11))
     a.emit(cmpwi(11, 0))
     a.bne("caveJ_orig")
-    # tabRect via caveH (adjusted rect to 0xA0)
-    a.load_abs(12, 0x93996820)
+    # tabRect via caveH (adjusted rect to 0xA0); r12 already holds
+    # the _drawThemeTab anchor 0x93996A00, so reach 0x93996820 directly
+    a.emit(addi(12, 12, -(0x93996A00 - 0x93996820)))
     a.emit(addi(3, 1, 0xA0))
     a.emit(lwz(4, 0x70, 1))
     a.emit(lwz(6, 0x78, 1))
@@ -1255,23 +1287,53 @@ def build_cave() -> bytes:
     a.emit(lwz(11, 0x1C, 11))
     a.emit(0x696B0001)  # xori r11,r11,1
     a.emit(stw(11, 0x98, 1))
+    # variation for the theme art: selected tab uses 1 when the window
+    # is key and the app active, 7 when inactive; unselected uses 0.
+    # Same key/active checks as caveI (NSView window ivar +0x30,
+    # NSWindow flags +0x70 bit 0x08000000, NSApp+0x34 bit
+    # 0x20000000); NSApp global via r12 anchor 0x93996A00.
+    a.emit(cmpwi(11, 0))
+    a.beq("caveJ_var_store")  # unselected: r11 already 0
+    a.emit(lwz(10, 0x70, 1))
+    a.emit(lwz(11, 0x30, 10))
+    a.emit(lwz(11, 0x70, 11))
+    a.emit(0x74000000 | (11 << 21) | 0x0800)  # andis. r0,r11,0x800
+    a.emit(addi(11, 0, 7))
+    a.beq("caveJ_var_store")
+    delta = 0xA3789078 - 0x93996A00
+    hi = ((delta + 0x8000) >> 16) & 0xFFFF
+    lo = delta - (hi << 16)
+    a.emit(addis(12, 12, hi))
+    a.emit(addi(12, 12, lo))
+    a.emit(lwz(12, 0, 12))
+    a.emit(lwz(12, 0x34, 12))
+    a.emit(0x74000000 | (12 << 21) | 0x2000)  # andis. r0,r12,0x2000
+    a.beq("caveJ_var_store")
+    a.emit(addi(11, 0, 1))
+    a.label("caveJ_var_store")
+    a.emit(stw(11, 0x104, 1))
+    a.emit(lwz(11, 0x98, 1))
     a.emit(addi(3, 0, 107))
     a.emit(subf_word(3, 11, 3))  # kind = 107 - var (106 sel / 107 un)
     a.emit(stw(3, 0x9C, 1))
-    # fetch caps image (kind, part 0, subfield 0x200, var)
+    # fetch caps image (kind, part 0, subfield 0x200, var/variation)
     a.emit(lwz(3, 0x9C, 1))
     a.emit(addi(4, 0, 0))
     a.emit(addi(5, 0, 0x200))
     a.emit(addi(6, 0, 0))
-    a.emit(lwz(7, 0x98, 1))
+    a.emit(lwz(7, 0x104, 1))
     a.bl(TAB_CAPS_WRAPPER)
     a.emit(stw(3, 0xD8, 1))
-    # fetch fill colour then its patternImage (8x27 / 8x25 tile)
+    # fetch fill colour then its patternImage (8x27 / 8x25 tile);
+    # inactive selected foreground fill uses theme part 3 (pxm#2399)
     a.emit(lwz(3, 0x9C, 1))
     a.emit(addi(4, 0, 0))
     a.emit(addi(5, 0, 0x200))
-    a.emit(addi(6, 0, 0))
-    a.emit(lwz(7, 0x98, 1))
+    a.emit(lwz(6, 0x104, 1))
+    a.emit(cmpwi(6, 7))
+    a.bne("caveJ_fillpart")
+    a.emit(addi(4, 0, 3))
+    a.label("caveJ_fillpart")
     a.bl(TAB_FILL_WRAPPER)
     a.emit(lwz(12, 0x94, 1))
     a.load_cell_r12(4, SEL_PATTERNIMAGE_CELL)
@@ -1342,10 +1404,7 @@ def build_cave() -> bytes:
     a.emit(lwz(3, 0xDC, 1))
     a.bl("tileslice")
     a.label("caveJ_exit")
-    a.emit(lwz(0, 0x148, 1))
-    a.emit(addi(1, 1, 0x140))
-    a.emit(0x7C0803A6)  # mtlr r0
-    a.emit(blr_word())
+    a.b("caveI_done")
     a.label("caveJ_orig")
     a.b("caveJ_doorig")
     a.label("caveJ_doorig")
@@ -1438,6 +1497,14 @@ def patch(data: bytes) -> bytes:
         if got != expected:
             raise SystemExit(f"Unexpected bytes at AppKit {va:#x}: {got:#x}")
         struct.pack_into(">I", out, fo, new_word)
+    fo = KEY_REDRAW_SEL_SITE - TEXT_VMADDR
+    if struct.unpack_from(">I", out, fo)[0] != KEY_REDRAW_SEL_OLD:
+        raise SystemExit(f"Unexpected bytes at AppKit {KEY_REDRAW_SEL_SITE:#x}")
+    struct.pack_into(">I", out, fo, lwz(4, KEY_REDRAW_SEL_NEW_DISP, 4))
+    fo = KEY_REDRAW_ARG_SITE - TEXT_VMADDR
+    if struct.unpack_from(">I", out, fo)[0] != KEY_REDRAW_ARG_OLD:
+        raise SystemExit(f"Unexpected bytes at AppKit {KEY_REDRAW_ARG_SITE:#x}")
+    struct.pack_into(">I", out, fo, KEY_REDRAW_ARG_NEW)
     fo = IS_OPAQUE_ENTRY - TEXT_VMADDR
     got = struct.unpack_from(">II", out, fo)
     if got != IS_OPAQUE_WORDS:

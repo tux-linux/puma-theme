@@ -60,6 +60,12 @@ Tiger's menu bar differs from Puma in three ways:
    CoreGraphics/font resources; this tool only fixes the window frame
    style, menu chrome and text shadow.
 
+6. HIToolbarView::LayoutChildrenSelf positions item views at bounds.y
+   (row-start y 0), leaving 1px above Finder's toolbar buttons and 6px
+   below inside the 31px toolbar band once the Puma titlebar/toolbar
+   divider is drawn.  A header-padding cave adds 2.0 to the row-start y
+   so the buttons sit centred (3px above / 3px below incl. shadow).
+
 Usage:
   python3 tools/patch_hitoolbox_tiger.py --input HIToolbox-tiger \
       --output HIToolbox-patched
@@ -73,8 +79,8 @@ import struct
 # Two security-updated Tiger 10.4.11 HIToolbox builds share identical __text;
 # only Mach-O header metadata differs.
 OUTPUT_BY_INPUT = {
-    "b5ef577a795a6989822ff13f308caf1f": "cad909c19364756d44941c20b5b6a6aa",
-    "a9a2b40c1e24a7ffbfc8fb2043f776fd": "1e48707984c2613ca4c0bc6f5c28b55a",
+    "b5ef577a795a6989822ff13f308caf1f": "d81bd900320d0a282fa9310ea27292eb",
+    "a9a2b40c1e24a7ffbfc8fb2043f776fd": "7c8ad4850b1b5b79964337c370a58510",
 }
 
 TEXT_BASE = 0x932a5000
@@ -138,7 +144,32 @@ STRUCTURE_KIND_FORCE_SITES = {
     0x932F818C: 0x38400001,
     0x932F8194: 0x5482D7BC,
 }
+# HIToolbarView::LayoutChildrenSelf copies bounds.y into the row-start y
+# (r1+0x54) used as every toolbar item view's frame y.  With the Puma
+# titlebar/toolbar divider the stock offset leaves only 1px above the
+# toolbar buttons vs 6px below; add 2px to centre them (3/3 incl. shadow).
+TOOLBAR_Y_SITE = 0x93302C0C
+TOOLBAR_Y_OLD = 0xD0010054  # stfs f0,0x54(r1)
+TOOLBAR_Y_RETURN = 0x93302C10
+CAVE4_VA = 0x932A6900
+CAVE4_FO = CAVE4_VA - TEXT_BASE
 LI_R2_ZERO = 0x38400000
+
+
+def cave4_code() -> bytes:
+    # Toolbar row y += 2.0f (f0 = bounds.y at TOOLBAR_Y_SITE).
+    # Uses r0/f1 (dead at the site) and scratch 0x30(r1).
+    fadds = 0xEC000000 | (0 << 21) | (0 << 16) | (1 << 11) | 42
+    # PPC fadds fD,fA,fB: opcode 59, XO 42 -> fields fD=0,fA=0,fB=1
+    words = [
+        0x3C004000,          # lis r0,0x4000 (2.0f)
+        _stw(0, 1, 0x30),    # stw r0,0x30(r1)
+        _lfs(1, 1, 0x30),    # lfs f1,0x30(r1)
+        fadds,               # fadds f0,f0,f1
+        0xD0010054,          # stfs f0,0x54(r1)
+        _b(CAVE4_VA + 20, TOOLBAR_Y_RETURN),
+    ]
+    return b"".join(struct.pack(">I", w) for w in words)
 
 
 def md5_bytes(data: bytes) -> str:
@@ -483,6 +514,7 @@ def patch(data: bytes) -> bytes:
     code = cave_code()
     code2 = cave2_code()
     code3 = cave3_code()
+    code4 = cave4_code()
     out = bytearray(data)
     if out[CAVE_FO : CAVE_FO + len(code)] != b"\0" * len(code):
         raise SystemExit("HIToolbox header padding cave is not empty")
@@ -490,6 +522,8 @@ def patch(data: bytes) -> bytes:
         raise SystemExit("HIToolbox header padding cave2 is not empty")
     if out[CAVE3_FO : CAVE3_FO + len(code3)] != b"\0" * len(code3):
         raise SystemExit("HIToolbox header padding cave3 is not empty")
+    if out[CAVE4_FO : CAVE4_FO + len(code4)] != b"\0" * len(code4):
+        raise SystemExit("HIToolbox header padding cave4 is not empty")
     if out[TEXT_BOX_ENTRY - TEXT_BASE : TEXT_BOX_ENTRY - TEXT_BASE + 4] != struct.pack(">I", 0xBF21FFE4):
         raise SystemExit("Unexpected bytes at HIThemeDrawTextBox entry (want stmw r25,-0x1c(r1))")
     if out[TITLE_BG_CALL - TEXT_BASE : TITLE_BG_CALL - TEXT_BASE + 4] != b"\x48\x00\x01\xf5":
@@ -500,6 +534,11 @@ def patch(data: bytes) -> bytes:
     out[CAVE_FO : CAVE_FO + len(code)] = code
     out[CAVE2_FO : CAVE2_FO + len(code2)] = code2
     out[CAVE3_FO : CAVE3_FO + len(code3)] = code3
+    out[CAVE4_FO : CAVE4_FO + len(code4)] = code4
+    fo = TOOLBAR_Y_SITE - TEXT_BASE
+    if struct.unpack_from(">I", out, fo)[0] != TOOLBAR_Y_OLD:
+        raise SystemExit(f"Unexpected bytes at HIToolbox {TOOLBAR_Y_SITE:#x}")
+    struct.pack_into(">I", out, fo, _b(TOOLBAR_Y_SITE, CAVE4_VA))
 
     # Route the per-title tile draw through the gate cave (draws only
     # for the selected title); following or./bne stay intact.

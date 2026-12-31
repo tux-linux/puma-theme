@@ -1473,6 +1473,48 @@ Remaining Tiger work:
     `deploylib.py` TIGER_VARIANTS/TARGETS_TIGER updated.  Deployed to
     the real PowerBook G4 on user approval; installed AppKit MD5 and
     post-reboot health verified.
+- Inactive tab colors + Finder toolbar padding (Tiger VM-verified):
+  - Puma's inactive tab art comes from theme variation 7 for the
+    selected kind-106 tab and the kind-108 tab bar; unselected kind-107
+    stays variation 0.  The inactive selected fill also uses theme
+    part 3 (pxm#2399, not part 0 pxm#2411), fixing 1-4 level gray
+    column variations.  caveJ/caveI compute variation from the NSView
+    window ivar (+0x30), NSWindow flags (+0x70 bit 0x08000000) and
+    NSApp+0x34 bit 0x20000000 (NSApp global at 0xA3789078, reached
+    with slide-safe load_abs in caveI and r12-relative in caveJ).
+  - Live key changes: NSTabView -_windowChangedKeyState invalidated
+    only _themeTabAndBarArea (Tiger's segmented tab strip, excluding
+    the Puma-style bar), so the selected tab updated but the bar kept
+    its old color.  Patch the final setNeedsDisplayInRect: call
+    (0x938A6E90 selector cell -> 0xA37C2EC4 setNeedsDisplay: at
+    0x938A6E98 lswi -> li r5,1) to setNeedsDisplay:YES; both bar and
+    tabs now repaint on key change.  Cave moved to 0x9378A26C (the
+    full header zero run 0x126c..0x1eb0; 3140 bytes, 12 free).
+  - Verified: active probe diff vs Puma 2705 px (unchanged), inactive
+    probe diff 2700 px with all tab art/bar pixels exact (remaining is
+    stock selection color/text AA and border shadow rounding); live
+    active->inactive and click-title active transitions match Puma.
+  - Finder top toolbar padding: HIToolbarView::LayoutChildrenSelf
+    places item views at bounds.y (row-start y), leaving 1px above the
+    buttons and 6px below in the 31px pinstriped toolbar band.  A new
+    HIToolbox header cave at 0x932A6900 adds 2.0f to the row-start y
+    stored at 0x93302C0C (`stfs f0,0x54(r1)`), centring the Finder
+    toolbar buttons (3px above / 3px below incl. shadow).
+  - New Tiger AppKit MD5s: `a03ed922b0de1214393f0134d0efe6e4` (VM
+    build) and `8ced7011131f5830f3cd3b70750cf76e` (real-Mac build).
+    New Tiger HIToolbox MD5s: `d81bd900320d0a282fa9310ea27292eb` (VM)
+    / 7c8ad4850b1b5b79964337c370a58510` (real).  `deploylib.py`
+    TIGER_VARIANTS/TARGETS_TIGER updated.
+  - Revert script test: ran `scripts/revert.py tiger` on the Tiger VM.
+    It correctly refused when the VM was missing two legacy backups
+    (MDSearchBar-1/6), then after restoring pristine backups it
+    restored all files, rebooted, and verified every pristine MD5
+    (`REVERT_OK`); deploy re-applied the theme afterwards.
+  - Deployed to the Tiger VM and the real PowerBook G4 on user
+    approval; installed MD5s verified (VM AppKit `a03ed922...` /
+    HIToolbox `d81bd900...`, real AppKit `8ced7011...` / HIToolbox
+    `7c8ad485...`), post-reboot health clean, and the real Finder
+    toolbar padding confirmed centred.
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
