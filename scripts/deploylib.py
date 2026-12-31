@@ -13,12 +13,12 @@ advanced use; no environment variables are required for normal operation.
 Recognized optional settings:
   TARGET_OS           target name (jaguar, tiger)
   TARGET_HOST         target VM hostname/IP
-  TARGET_USER         SSH user (default: nicolas)
+  TARGET_USER         SSH user (required unless given as user@host)
   TARGET_PORT         SSH port (default: 22)
   TARGET_SSH_PASS     SSH/sudo password (password auth via sshpass)
   TARGET_SSH_OPTS     extra ssh options
   PUMA_HOST           Puma VM hostname/IP (fetch_puma.py takes this on CLI)
-  PUMA_USER           Puma SSH user (default: nicolas)
+  PUMA_USER           Puma SSH user (required unless given as user@host)
   PUMA_PORT           Puma SSH port (default: 22)
   PUMA_SSH_PASS       Puma SSH password
   PUMA_DIR            local fetched Puma asset root (default: work/puma)
@@ -408,7 +408,7 @@ TARGETS_TIGER = [
         "backup": "AppKit.tiger-orig",
         "mode": "755",
         "orig_md5": "fc21c17e608a4e81d9fc995e9340b76e",
-        "final_md5": "d0ee098e23fd2413f7a76f1adef8aad6",
+        "final_md5": "9dbd8ca993f028e9c37a269b4225f3a5",
     },
     # LucidaGrande intentionally not deployed on Tiger: Puma's 10.1 dfont
     # (even with OS/2/gasp grafted) is not fully ATS-compatible on 10.4.11 and
@@ -541,12 +541,12 @@ PROFILES = {
 # AppKit MD5 selects the right orig/final MD5s for deploy/verify/revert.
 TIGER_VARIANTS = {
     "fc21c17e608a4e81d9fc995e9340b76e": {
-        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "d0ee098e23fd2413f7a76f1adef8aad6"),
+        "AppKit": ("fc21c17e608a4e81d9fc995e9340b76e", "9dbd8ca993f028e9c37a269b4225f3a5"),
         "HIToolbox": ("b5ef577a795a6989822ff13f308caf1f", "cad909c19364756d44941c20b5b6a6aa"),
         "HIServices": ("72767d454338161b416698ff3d23b94e", "72767d454338161b416698ff3d23b94e"),
     },
     "3a0b176dd3e8cea67364f9b3248088d0": {
-        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "0ddbcf1be32630e9985d61754904d821"),
+        "AppKit": ("3a0b176dd3e8cea67364f9b3248088d0", "ebc8f339816dadac89c6e524a776acfa"),
         "HIToolbox": ("a9a2b40c1e24a7ffbfc8fb2043f776fd", "1e48707984c2613ca4c0bc6f5c28b55a"),
         "HIServices": ("6308e2380053a5f1d45144565b76ffc4", "6308e2380053a5f1d45144565b76ffc4"),
     },
@@ -692,7 +692,6 @@ def load_config(path: str | os.PathLike[str] | None = None) -> dict[str, str]:
     cfg.setdefault("PUMA_FINDER_ICNS", str(puma_dir / "Finder.icns"))
     cfg.setdefault("PUMA_FIND_ICNS", str(puma_dir / "find.icns"))
     cfg.setdefault("PUMA_HOME_ICNS", str(puma_dir / "home.icns"))
-    cfg.setdefault("TARGET_USER", "nicolas")
     cfg.setdefault("TARGET_PORT", "22")
     cfg.setdefault("FONT_RENDERING_PATCH", "1")
     cfg.setdefault("BACKUP_DIR", "/var/backups")
@@ -838,19 +837,34 @@ def _legacy_ssh_options() -> list[str]:
     ]
 
 
+def split_user_host(value: str) -> tuple[str | None, str]:
+    """Split an optional ``user@`` prefix from a host[:port] authority."""
+    if "@" in value:
+        user, _, host = value.rpartition("@")
+        return (user or None), host
+    return None, value
+
+
 class SSHClient:
     """Password-authenticated SSH runner using sshpass -e."""
 
     def __init__(
         self,
         host: str,
-        user: str = "nicolas",
+        user: str = "",
         password: str = "",
         port: int | str = 22,
         ssh_opts: str = "",
     ):
         if not host:
             raise SystemExit("No SSH host configured")
+        host_user, host = split_user_host(host)
+        user = user or host_user or ""
+        if not user:
+            raise SystemExit(
+                f"No SSH user for host {host!r}: specify user@host "
+                "(e.g. user@192.168.1.10) or pass --user / TARGET_USER"
+            )
         sshpass = shutil.which("sshpass")
         if not sshpass:
             raise SystemExit(
@@ -867,7 +881,7 @@ class SSHClient:
             *opts,
             "-p",
             str(port or 22),
-            f"{user or 'nicolas'}@{host}",
+            f"{user}@{host}",
         ]
         self.password = password
         self.env = os.environ.copy()
@@ -933,7 +947,7 @@ class Remote(SSHClient):
         self.config_path = config_path
         super().__init__(
             cfg.get("TARGET_HOST", ""),
-            cfg.get("TARGET_USER", "nicolas"),
+            cfg.get("TARGET_USER", ""),
             cfg.get("TARGET_SSH_PASS", ""),
             cfg.get("TARGET_PORT", "22"),
             cfg.get("TARGET_SSH_OPTS", ""),
