@@ -87,8 +87,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "a394b224568b020e7e5fedbdafe3f765",
-    "3a0b176dd3e8cea67364f9b3248088d0": "05a9d6040db8e2ddabc66a3fb8735b69",
+    "fc21c17e608a4e81d9fc995e9340b76e": "5ff3ce63a7e27c567d4f433496034591",
+    "3a0b176dd3e8cea67364f9b3248088d0": "d0250518f0e3846989b54f02252be3e6",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -422,6 +422,14 @@ class Asm:
         self.fixups.append((len(self.words), "bge", label))
         self.emit(0)
 
+    def blt(self, label: str) -> None:
+        self.fixups.append((len(self.words), "blt", label))
+        self.emit(0)
+
+    def bun(self, label: str) -> None:
+        self.fixups.append((len(self.words), "bun", label))
+        self.emit(0)
+
     def b(self, label: str) -> None:
         self.branch("b", label)
 
@@ -449,6 +457,14 @@ class Asm:
                 # bc BO=4 (branch if cond false), BI=0 (lt): bge.
                 disp = (tgt - cur) >> 2
                 word = 0x40800000 | ((disp & 0x3FFF) << 2)
+            elif kind == "blt":
+                # bc BO=12 (branch if cond true), BI=0 (lt): blt.
+                disp = (tgt - cur) >> 2
+                word = 0x41800000 | ((disp & 0x3FFF) << 2)
+            elif kind == "bun":
+                # bc BO=12, BI=3 (SO/unordered after fcmpu): bun.
+                disp = (tgt - cur) >> 2
+                word = 0x41830000 | ((disp & 0x3FFF) << 2)
             else:
                 raise ValueError(kind)
             self.words[idx] = word
@@ -629,13 +645,12 @@ def build_cave() -> bytes:
     a.emit(stwu(1, -0x60, 1))
     a.emit(stw(4, 0x44, 1))  # self
     a.emit(stw(6, 0x4C, 1))  # item
-    a.emit(stw(11, 0x60, 1))
     # Call the body at entry+4 (the entry word is now the branch here);
     # preset r0 to the return address, as the body saves r0 as its LR.
+    # (r11 is volatile; no save needed.)
     a.emit(bl_word(a.cur, a.cur + 4))
     a.emit(mflr(11))
-    a.emit(addi(0, 11, 16))
-    a.emit(lwz(11, 0x60, 1))
+    a.emit(addi(0, 11, 12))
     a.bl(TAB_RECT_ENTRY + 4)
     # r3 = return buffer with adjusted rect; self is saved r4 at 0x44(r1).
     a.emit(lwz(11, 0x44, 1))
@@ -663,7 +678,6 @@ def build_cave() -> bytes:
     a.emit(0xEC000828)  # fsubs f0, f0, f1
     a.emit(0xD0030004)  # stfs f0, 4(r3)
     a.label("caveH_done")
-    a.emit(lwz(11, 0x60, 1))
     a.emit(lwz(0, 0x68, 1))
     a.emit(addi(1, 1, 0x60))
     a.emit(0x7C0803A6)  # mtlr r0
@@ -821,6 +835,8 @@ def build_cave() -> bytes:
     a.emit(lwz(6, 0xA8, 1))
     a.emit(lwz(7, 0xAC, 1))
     a.bl(STUB_CLIP_RECT)
+    a.emit(addi(11, 0, 0))
+    a.emit(stw(11, 0x70, 1))  # tile loop counter (0x70 was unused inRect slot)
     a.label("caveI_tileloop")
     # Bands via drawslice (it flips the CTM around the dest centre,
     # i.e. the band centre, matching the old inline flip exactly).
@@ -832,9 +848,16 @@ def build_cave() -> bytes:
     a.emit(lfs_word(1, 1, 0xEC))
     a.emit(fadds_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0x120))
+    a.emit(lwz(11, 0x70, 1))
+    a.emit(addi(11, 11, 1))
+    a.emit(stw(11, 0x70, 1))
+    a.emit(cmpwi(11, 1024))
+    a.bge("caveI_tileend")  # hard cap: corrupted/NaN rects cannot spin
     a.emit(lfs_word(1, 1, 0x124))
     a.emit(0xFC010000)  # fcmpu cr0, f1, f0 (bottom vs anchor)
+    a.bun("caveI_tileend")  # unordered (NaN) -> stop
     a.bge("caveI_tileloop")
+    a.label("caveI_tileend")
     a.emit(lwz(3, 0x134, 1))
     a.bl(STUB_RESTORE_GSTATE)
     # Pane frame from kind-109 slices (drawn after the tile fill;
@@ -1065,7 +1088,7 @@ def build_cave() -> bytes:
     a.emit(lwz(12, 0x64, 1))
     a.emit(bl_word(a.cur, a.cur + 4))
     a.emit(mflr(11))
-    a.emit(addi(0, 11, 16))
+    a.emit(addi(0, 11, 12))  # return address of the bl right below
     a.bl(DRAW_BORDER + 4)
     a.b("caveI_done")
     # drawslice(r3=img): drawInRect:dest(0xB8):fromRect:src(0xC8):
@@ -1318,7 +1341,7 @@ def build_cave() -> bytes:
     a.load_abs(12, 0x93996A00)
     a.emit(bl_word(a.cur, a.cur + 4))
     a.emit(mflr(11))
-    a.emit(addi(0, 11, 16))
+    a.emit(addi(0, 11, 12))  # return address of the bl right below
     a.bl(TAB_DRAW_ENTRY + 4)
     a.b("caveJ_exit")
     a.label("caveI_done")

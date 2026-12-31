@@ -1425,6 +1425,20 @@ Remaining Tiger work:
   `a394b224568b020e7e5fedbdafe3f765` (VM build) and
   `05a9d6040db8e2ddabc66a3fb8735b69` (real-Mac build).  NOT yet
   deployed to the real Mac (VM-only until explicitly approved).
+- Follow-up (System Preferences Network hang fix, Tiger VM-verified):
+  the `caveI_orig` fallback (non-top-tab views) preset the LR return
+  address as `mflr r11; addi r0,r11,16` but with the `lwz r11` save
+  trimmed there is no instruction between the `addi` and the
+  `bl _drawBorder+4`, so the original body returned 4 bytes past the
+  `b caveI_done` — straight into `drawslice` (0x9378ab28), spinning
+  there when System Preferences drew its non-top tab view (Network
+  pane stuck on "Loading Network...").  Offset fixed to `+12` in
+  `caveI_orig` (and the same pattern in `caveJ_doorig`, previously
+  landing on the `b caveJ_exit` by accident).  The caveI tile loop
+  also got a hard 1024-iteration cap and an unordered/NaN exit as a
+  safety belt (no behaviour change for normal rects).  Same MD5s
+  updated: `5ff3ce63a7e27c567d4f433496034591` (VM build),
+  `d0250518f0e3846989b54f02252be3e6` (real-Mac build).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
