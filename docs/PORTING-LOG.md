@@ -1612,3 +1612,39 @@ Remaining Tiger work:
   `87ed3fdb051da4bd52c224ae50e9b9ec` (`deploylib.py` updated).
   Verified in-place on both VMs (Safari/TextEdit launch and clean quit;
   indicator area returns to surrounding pinstripes).
+
+## Documentation sweep and updated Tiger/Jaguar demo screenshots
+
+- README status rewritten for current Tiger work: removed the stale claim
+  that Puma's `LucidaGrande.dfont` is deployed (it is intentionally not
+  deployed on Tiger because of ATS compatibility), listed the working
+  titlebar/toolbar, AppKit tabs, push-button shadow, Spotlight, Clock,
+  Finder/Dock patches, and documented remaining Tiger gaps.
+- `docs/THEMING-GUIDE.md` gained an intro pointer and a Tiger section
+  covering the Tiger-specific Extras remaps, non-opaque windows/frame
+  structure kind 0, toolbar-padding cave, AppKit tab caves, HIToolbox
+  menu/shadow caves and Dock/Spotlight/Finder resources; the
+  "What is still imperfect?" list now includes the current Tiger/Jaguar
+  residuals.  `TODO.md` tracks the unported Carbon `Tabs`/`HITabbedView`
+  segmented tabs, Tiger slider/scrollbar geometry, preference icons,
+  LucidaGrande compatibility and text-selection colour.
+- Added `docs/SCREENSHOT-RECIPE.md` plus reusable helper sources
+  `scripts/shotui.m` (compact Cocoa Aqua controls + real `NSTabView` for
+  Puma tabs), `scripts/vm-drag.c` (CGPostMouseEvent drag/click),
+  `scripts/vm-open-about.c` and `scripts/vm-hide-cursor.c`.
+- About This Mac recipe: hold the Apple menu at `(27,11)`, move vertically
+  to `(27,34)` first, then horizontally to `(70,34)` and release.  A
+  diagonal move crosses the Finder menu title in the menu bar and opens
+  “About The Finder…” instead of “About This Mac”.
+- Screenshot capture notes: Jaguar uses `~/puma-capture` framebuffer PPM
+  (no cursor; `screencapture` on 10.2 emits PDF); Tiger uses UTM screen
+  capture after `/tmp/hidecursor` hides the hardware cursor.  SSH
+  `screencapture -x` on the Tiger VM hung the SSH session/VM in testing and
+  should not be used.
+- Replaced `docs/images/puma-on-jaguar.png` and added
+  `docs/images/puma-on-tiger.png` (README lists Tiger first, then Jaguar).
+  Both show Finder, System Preferences, About This Mac and Cocoa ShotUI
+  with Puma raised tabs.  The Carbon `Tabs` control in the old ShotUI was
+  still segmented on Tiger; the new screenshot window uses Cocoa
+  `NSTabView` while the Carbon port is tracked in `TODO.md`.
+

@@ -10,6 +10,10 @@ The central rule was simple: **reuse Puma's own pixels, fonts, geometry rules
 and compositing constants rather than redrawing Aqua by eye.**  Every visual
 decision should come from a Puma resource, binary or rendered reference.
 
+The main text below walks through the Jaguar 10.2 implementation.  Tiger
+10.4 follows the same approach with extra remaps and a larger AppKit/
+HIToolbox cave; see section 8 for the Tiger-specific summary.
+
 ## Why patch Jaguar instead of replacing its UI frameworks?
 
 A tempting shortcut is to copy Puma's `HIToolbox`, `HIServices`,
@@ -38,7 +42,7 @@ the Jaguar code paths.  Conceptually there are four kinds of change:
 4. **Compatibility shims** — let a Puma bundle load in Jaguar's host process.
 
 Every modified file is installed atomically and every deployment can be
-reverted to byte-identical pristine Jaguar files from backups.
+reverted to byte-identical pristine Jaguar or Tiger files from backups.
 
 ## 1. Artwork: merging Puma's `Extras.rsrc`
 
@@ -253,11 +257,55 @@ All of the above is automated from the host in `scripts/`:
   pristine MD5s before touching anything.
 - `scripts/revert.py` verifies backup contents, restores every file and bundle
   atomically, restores original font/preference cache names, reboots and
-  verifies pristine MD5s.
+  verifies pristine MD5s.  `reboot_and_wait` waits for the guest to actually
+  shut down and come back up (`shutdown -r +1` is launched in the background
+  and SSH-down is confirmed before waiting for SSH-up) so verification never
+  runs before the reboot.
 
 The full deploy → revert → deploy cycle with reboots has been tested on
-Jaguar, along with `--no-reboot` modes.  Local VM details and Puma asset paths
-live in an untracked `scripts/vm.local`; nothing secret is committed.
+Jaguar and Tiger (including the security-updated Tiger builds), along with
+`--no-reboot` modes.  Local VM details and Puma asset paths live in an
+untracked `scripts/vm.local`; nothing secret is committed.
+
+## 8. Tiger 10.4: the same approach with new obstacles
+
+Tiger shares most Puma control artwork with Jaguar, but moved several
+mechanisms:
+
+- **Tiger-specific Extras remaps:** live windows use new titlebar/button
+  slots; `build_extras_tiger.py` copies Puma titlebar/endcap art, remaps
+  live large/small/smallest window buttons, rebuilds the 16x22 root-menu
+  caps from Puma corners/fill, sets the selected menu pill and copies Puma
+  pattern brushes (About/dialog pinstripes).
+- **Translucency and frame structure:** Tiger windows are forced
+  alpha-capable (`NSSurface`/`NSWindow` patches) and HIToolbox's
+  `HIWindowFrameView::RecalculateStructureKind` is forced to structure kind
+  0 so Finder/Carbon toolbar windows use the shared Puma titlebar art and a
+  pinstriped toolbar instead of opaque Metal.  A header cave adds 2px to
+  `HIToolbarView::LayoutChildrenSelf`'s row-start y to centre Finder's
+  toolbar buttons between the titlebar divider and the content edge.
+- **AppKit NSTabView:** Tiger switched tabs to segmented pills (kind 138).
+  `patch_appkit_tiger.py` redirects `_drawThemeTab:withState:inRect:` to a
+  PPC cave that draws Puma's kind-106/107 half caps and 8px tiled fills
+  via `NSImage drawInRect:fromRect:` (`drawslice`/`tileslice`), draws the
+  kind-109 pane border and kind-108 tab bar, moves label rects up 2px,
+  fetches inactive variation 7 / fill part 3 when the window is not key,
+  and redirects `-_windowChangedKeyState` to redraw the whole tab view on
+  key changes.  The cave lives in the 3120-byte header padding.
+- **HIToolbox:** menu-title background tile gating, scoped
+  `CGContextSetShadow` for Puma menu-title/Carbon push-button shadows, and
+  the frame/toolbar caves; menus retain Puma's blue highlight and white
+  selected text.
+- **Other resources:** Puma Clock.menu runs through a class-name
+  compatibility shim; Spotlight status/popup TIFFs are replaced with Puma
+  pinstriped versions; Finder/CoreTypes icons and Dock `finder.png` are
+  replaced; Tiger's Dock uses the same Puma pattern cave as Jaguar but with
+  Tiger's own Dock stubs and a new `__PUMA` segment.
+- **Not ported yet:** Carbon `Tabs` (`HITabbedView`) is still segmented on
+  Tiger (the AppKit tab cave is Cocoa-only), HIToolbox slider/scrollbar
+  geometry/track phases, preference-pane icons, and the CoreGraphics
+  text-rendering toggle.  Puma's 10.1 LucidaGrande is intentionally not
+  deployed on Tiger (ATS compatibility).
 
 ## What is still imperfect?
 
@@ -272,6 +320,11 @@ The project documentation is deliberately explicit about remaining gaps:
   and remain Jaguar-shaped for now.
 - The Dock window itself is positioned/sized about a pixel differently from
   Puma, and menu-bar bottom-edge blending still differs.
+- Tiger still has stock blue text-selection colour vs Puma's grey, slightly
+  heavier small-text antialiasing, minor pane-border shadow rounding and
+  clock-spacing differences; Carbon tabs and Tiger slider/scrollbar geometry
+  remain listed in `TODO.md`.  The Tiger/Jaguar demo screenshots are
+  documented in [`SCREENSHOT-RECIPE.md`](SCREENSHOT-RECIPE.md).
 
 The engineering history, including failed experiments and exact offsets/MD5s,
 is in [`PORTING-LOG.md`](PORTING-LOG.md).

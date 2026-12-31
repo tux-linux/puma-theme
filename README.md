@@ -8,7 +8,13 @@ The approach is to reuse the original Puma 10.1 system resources and
 binaries (native artwork, colors, fonts, shadows) instead of repainting
 anything by hand.
 
-![Puma-themed Mac OS X 10.2 Jaguar desktop with Finder, About This Mac, System Preferences and an Aqua controls window](docs/images/puma-on-jaguar.png)
+### Tiger 10.4
+
+![Puma-themed Mac OS X 10.4 Tiger desktop with Finder, About This Mac, System Preferences and Cocoa Aqua controls including Puma tabs](docs/images/puma-on-tiger.png)
+
+### Jaguar 10.2
+
+![Puma-themed Mac OS X 10.2 Jaguar desktop with Finder, About This Mac, System Preferences and Cocoa Aqua controls including Puma tabs](docs/images/puma-on-jaguar.png)
 
 ## Status
 
@@ -33,29 +39,41 @@ Working patches cover:
   title drawing), covering AquaTerm preferences, Mail setup dialogs and all
   standard Cocoa push buttons/checkbox titles
 
-### Tiger 10.4 (in progress)
+### Tiger 10.4
 Working patches cover:
 
-- Tiger-specific Puma `Extras.rsrc` merge: titlebar/endcap remaps, live
-  large/small window buttons, matching control resources, and 16x22 symmetric
-  Puma root-menu caps (exact Puma rounded corners, no Tiger glossy bit)
-- Tiger `HIToolbox` menu-bar patch: skips the per-title background tile that
-  caused vertical lines between menu labels, and draws Puma's soft drop shadow
-  around every title (including the bold application name) via a scoped
-  CoreGraphics shadow cave
-- Puma's `LucidaGrande.dfont` sfnt resources with Tiger `OS/2`/`gasp` tables
-  injected so Tiger ATS accepts the Puma font instead of falling back to
-  Helvetica
-- Puma pinstripes under Tiger's Spotlight menu-bar item (replacing the glossy
-  Aqua `MDSearchWidget_Normal-1/-6.tiff` capsule with the Puma menu-bar rows
-  while preserving the Spotlight icon)
+- Tiger-specific Puma `Extras.rsrc` merge: translucent Puma titlebar/endcap
+  art, live large/small/smallest window buttons, matching control resources,
+  16x22 symmetric Puma root-menu caps, selected menu-title pill and Puma
+  pattern brushes (including the About/dialog pinstripe pattern)
+- Non-opaque Tiger windows (AppKit `NSSurface`/`NSWindow` plus HIToolbox
+  standard Aqua frame path for Carbon toolbar windows) so Puma's translucent
+  titlebar art composites over the desktop; Finder/Carbon pinstriped toolbar
+  layout with centred toolbar buttons
+- Tiger `HIToolbox` menu-bar and Carbon text patches: removes per-title
+  background tile lines, adds Puma's soft drop shadow to menu titles
+  (including the bold application name) and Carbon push-button text
+- Tiger AppKit patches: Puma push-button text shadows (`NSButtonCell` title
+  drawing), and Puma/Jaguar-style `NSTabView` tabs (raised overlapping
+  foreground/secondary tabs, Puma pane border, tiled fills/caps, label
+  position, inactive tab colours and live redraw on key changes)
+- Puma pinstripes under Tiger's Spotlight menu-bar item and selected
+  status/popup images (preserving the Spotlight icon)
 - Puma `Clock.menu` (with class-name compatibility edits) for the menu-bar
   date/clock and its soft shadow
+- Puma Finder/Dock icons and the Puma-style pinstriped Dock background
+  (`patch_dock_tiger.py` + Puma Dock PDF-derived textures)
 
-Still to port to Tiger: full menu-bar glyph-rasterization parity (Tiger
-CoreGraphics/ATS still renders small text slightly heavier than Puma 10.1),
-HIToolbox slider/scrollbar geometry and track phases, Dock background,
-preference icons, and the CoreGraphics text-rendering toggle.
+Tiger notes and remaining polish: Puma's 10.1 `LucidaGrande.dfont` is
+intentionally not deployed on Tiger because it is not fully ATS-compatible
+on 10.4.11 (the experimental `tools/build_puma_font_tiger.py` is kept for
+investigation only).  Still to port to Tiger: Carbon `Tabs` control
+(`HITabbedView`) still renders Tiger's segmented tabs (the Cocoa `NSTabView`
+tabs are fixed; see `TODO.md`), HIToolbox slider/scrollbar geometry and
+track phases, preference-pane icons, and the CoreGraphics text-rendering
+toggle.  Remaining known residuals include stock Tiger text-selection colour
+(blue vs Puma grey), slightly heavier Tiger text antialiasing, and minor
+border-shadow rounding/clock-spacing differences.
 
 Remaining polish items and the chronological porting log are in
 [`docs/PORTING-LOG.md`](docs/PORTING-LOG.md).  For a readable explanation of
@@ -126,6 +144,8 @@ swapped in.
 - `scripts/` — Puma fetcher, deploy/revert helpers, Carbon test UI
 - `docs/PORTING-LOG.md` — running engineering log
 - `docs/THEMING-GUIDE.md` — readable guide to the theming/patching approach
+- `docs/SCREENSHOT-RECIPE.md` — how to compose the Tiger/Jaguar demo screenshots
+- `scripts/shotui.m` — compact Cocoa Aqua-controls + Puma-tabs demo window used in screenshots
 - `TODO.md` — tracked follow-up items
 
 ---

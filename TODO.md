@@ -27,3 +27,24 @@
 - [x] **Tiger menu-bar clock:** Puma's `Clock.menu` runs on Tiger using
   `tools/patch_clock_bundle.py` (deployed as `CLOCK_BUNDLE_TIGER`), matching
   Puma's date/clock text and shadow.
+
+- [ ] **Tiger Carbon `Tabs` control (HITabbedView):** the AppKit
+  `NSTabView` tab patch only affects Cocoa; Carbon `CreateTabsControl` /
+  `HITabbedView` still uses Tiger's segmented `SegTab` artwork on Tiger.
+  Port Puma's raised foreground/secondary tab drawing to HIToolbox (or map
+  `HITabbedView` to the Puma tab path) so Carbon apps and `TestUI` show
+  Puma tabs too.  The demo screenshots temporarily use the Cocoa
+  `scripts/shotui.m` window with a real `NSTabView` for Puma tabs.
+
+- [ ] **Tiger HIToolbox slider/scrollbar geometry and track phases:** still
+  Jaguar-only (`patch_hitoolbox_layout.py` / `patch_hitoolbox_track.py`);
+  Tiger's own scrollbar/slider metrics are not yet ported.
+
+- [ ] **Tiger preference-pane icons and LucidaGrande:** preference-pane
+  icons are still Jaguar-only; Puma's 10.1 `LucidaGrande.dfont` is not
+  deployed on Tiger due ATS compatibility issues (see README).
+
+- [ ] **Tiger text selection colour:** stock Tiger
+  `selectedTextBackgroundColor`/`selectedControlColor` is blue
+  (181,213,255) vs Puma's grey (194,194,194); investigate theme/AppKit
+  colour source if full Puma parity is wanted.
