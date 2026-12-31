@@ -29,11 +29,14 @@ static NSRect R(float x, float y, float w, float h)
 static NSButton *PushButton(NSView *cv, float x, float y, float w,
                             NSString *title)
 {
-    NSButton *b = [[NSButton alloc] initWithFrame:R(x, y, w, 22.0f)];
+    /* The Puma Aqua rounded bezel is 24 px tall; a 22 px frame clips the
+     * top outline/highlight (flat top, curved bottom).  See
+     * scripts/button-test.m and docs/BUTTON-TYPES.md. */
+    NSButton *b = [[NSButton alloc] initWithFrame:R(x, y, w, 24.0f)];
     [b setButtonType:NSMomentaryPushInButton];
     [b setBezelStyle:NSRoundedBezelStyle];
     [b setTitle:title];
-    [b setFont:[NSFont systemFontOfSize:11.0f]];
+    [b setFont:[NSFont systemFontOfSize:13.0f]];
     [cv addSubview:b];
     return b;
 }
@@ -149,8 +152,8 @@ int main(int argc, char **argv)
     [cv addSubview:sf];
 
     /* Small buttons? AppKit rounded buttons use the standard control height. */
-    b = PushButton(cv, 16, 136, 90, @"Small");
-    [b setFont:[NSFont systemFontOfSize:11.0f]];
+    b = PushButton(cv, 16, 136, 90, @"Button");
+    [b setFont:[NSFont systemFontOfSize:13.0f]];
     b = PushButton(cv, 112, 136, 90, @"Disabled");
     [b setEnabled:NO];
     Label(cv, 212, 138, 220, 18, @"Static text label");

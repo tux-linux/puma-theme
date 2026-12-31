@@ -145,7 +145,9 @@ swapped in.
 - `docs/PORTING-LOG.md` — running engineering log
 - `docs/THEMING-GUIDE.md` — readable guide to the theming/patching approach
 - `docs/SCREENSHOT-RECIPE.md` — how to compose the Tiger/Jaguar demo screenshots
+- `docs/BUTTON-TYPES.md` — button/control type comparison and the 24 px push-button finding
 - `scripts/shotui.m` — compact Cocoa Aqua-controls + Puma-tabs demo window used in screenshots
+- `scripts/button-test.m` — button/control type comparison test window
 - `TODO.md` — tracked follow-up items
 
 ---

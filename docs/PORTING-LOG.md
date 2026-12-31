@@ -1648,3 +1648,24 @@ Remaining Tiger work:
   still segmented on Tiger; the new screenshot window uses Cocoa
   `NSTabView` while the Carbon port is tracked in `TODO.md`.
 
+## Fix ShotUI push-button clipping and document button types
+
+- Updated `scripts/shotui.m` push buttons from 22 px/11 pt to **24 px/13 pt**
+  and recaptured `docs/images/puma-on-tiger.png` and
+  `docs/images/puma-on-jaguar.png`.
+- Root cause (found with new `scripts/button-test.m`, documented in
+  `docs/BUTTON-TYPES.md`): the Puma Aqua rounded push-button bezel is 24 px
+  tall; `NSButton` draws it at the bottom of the frame, so a 22 px frame
+  clips the top outline/highlight (flat top, curved bottom).  A 24 px frame
+  renders the full bezel (26 px centres it with 1 px margins), independent
+  of font size; default/disabled buttons clip the same way.  `sizeToFit`
+  yields 24 px.  Checkboxes/radios/popup work at 13 pt; the other 10.2
+  bezel styles (square/thick/square/shadowless/circular) were also compared
+  in `docs/images/button-types-jaguar.png`.  The comparison test showed the
+  same results on Tiger and Jaguar.
+- Corrected the cursor notes: `~/puma-capture` on Jaguar does include the
+  cursor layer (`CGDisplayHideCursor` does not remove it), so
+  `scripts/vm-hide-cursor.c` (`/tmp/parkcursor`) now warps the cursor to the
+  bottom-right screen corner and hides it; used right before captures on
+  both VMs.  `docs/SCREENSHOT-RECIPE.md` was updated accordingly.
+

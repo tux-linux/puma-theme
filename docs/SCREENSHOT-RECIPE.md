@@ -15,8 +15,13 @@ Helper sources committed for this:
 - `scripts/vm-drag.c` — CGPostMouseEvent drag/click helper (`/tmp/drag x1 y1 x2 y2 [steps]`).
 - `scripts/vm-open-about.c` — opens Apple menu → **About This Mac**
   (`/tmp/menupath`) without accidentally opening “About The Finder…”.
-- `scripts/vm-hide-cursor.c` — hides the hardware cursor before a UTM
-  capture on Tiger (`/tmp/hidecursor`).
+- `scripts/vm-hide-cursor.c` — parks the hardware cursor in the
+  bottom-right screen corner and hides it (`/tmp/parkcursor`).  Needed on
+  both VMs: UTM capture on Tiger omits the pointer once hidden, while
+  Jaguar's direct-framebuffer `~/puma-capture` still reads the cursor
+  layer, so warping it out of the composition is what keeps Jaguar clean.
+- `scripts/button-test.m` — button/control type comparison used to check
+  push-button sizing; findings are in [`BUTTON-TYPES.md`](BUTTON-TYPES.md).
 
 Copy files to the VM with `ssh user@host 'cat > /tmp/...' < file` (old
 `scp` is unreliable on these guests; `scripts/deploylib.py` has an
@@ -29,7 +34,7 @@ Substitute `Tiger` or `Jaguar` for the title:
 ```sh
 cc -o /tmp/drag /tmp/vm-drag.c -framework ApplicationServices
 cc -o /tmp/menupath /tmp/vm-open-about.c -framework ApplicationServices
-cc -o /tmp/hidecursor /tmp/vm-hide-cursor.c -framework ApplicationServices
+cc -o /tmp/parkcursor /tmp/vm-hide-cursor.c -framework ApplicationServices
 
 rm -rf /tmp/ShotUI.app
 mkdir -p /tmp/ShotUI.app/Contents/MacOS
@@ -133,17 +138,23 @@ ShotUI brings itself to the front; the menu bar should show
 `Aqua Controls`.  Its `NSTabView` shows the Puma raised tabs (`One`,
 `Two`, `Three`) on both Jaguar and Tiger.
 
+Push buttons in ShotUI use **24 px-high frames with the 13 pt system
+font**.  A 22 px frame clips the top of the Puma Aqua rounded bezel (flat
+top, curved bottom); see [`BUTTON-TYPES.md`](BUTTON-TYPES.md) and
+`scripts/button-test.m` for the comparison test and pixel evidence.
+
 ## 6. Capture
 
 ### Tiger
 
 Tiger's UTM capture is reliable; do **not** use SSH `screencapture` on the
-Tiger VM — in testing it blocked the SSH session/VM.  Hide the hardware
-cursor first so UTM does not capture the pointer:
+Tiger VM — in testing it blocked the SSH session/VM.  Park/hide the cursor
+first (after all window drags are done) so UTM does not capture the
+pointer:
 
 ```sh
 # on the Tiger guest:
-/tmp/hidecursor
+/tmp/parkcursor
 sleep 1
 ```
 
@@ -158,11 +169,12 @@ osascript -e 'tell application "UTM"' \
 ### Jaguar
 
 Jaguar's `screencapture` emits PDF, so use the existing framebuffer helper
-`~/puma-capture` (no cursor captured), which writes
-`/tmp/puma-screen.ppm`:
+`~/puma-capture`, which writes `/tmp/puma-screen.ppm`:
 
 ```sh
 # on the Jaguar guest:
+/tmp/parkcursor      # park cursor: puma-capture still reads the cursor layer
+sleep 1
 ~/puma-capture
 ```
 
@@ -171,7 +183,7 @@ convert to PNG on the host, e.g. with PIL:
 
 ```python
 from PIL import Image
-Image.open('/tmp/jag-cocoa-final.ppm').save('docs/images/puma-on-jaguar.png')
+Image.open('/tmp/jag-fixed.ppm').save('docs/images/puma-on-jaguar.png')
 ```
 
 Save the results as `docs/images/puma-on-tiger.png` and
@@ -184,7 +196,9 @@ Jaguar.
   `setFloatValue:knobProportion:` (fractions 0..1), then
   `setNeedsDisplay:YES`; otherwise only the empty trough draws.
 - `NSButton` in 10.2 does not implement `setControlSize:`; the Cocoa
-  ShotUI uses standard-height buttons.
+  ShotUI uses standard-height buttons.  Rounded push buttons must be at
+  least **24 px** tall (use 24 px + 13 pt), or the top bezel clips — flat
+  top, curved bottom.  See [`BUTTON-TYPES.md`](BUTTON-TYPES.md).
 - Never leave an alert dialog open at capture time: quit/reopen ShotUI or
   dismiss it with `/tmp/drag` at the alert button.
 - `System Preferences` and `About This Mac` stay in the background; only
