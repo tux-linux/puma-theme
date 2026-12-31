@@ -1470,8 +1470,9 @@ Remaining Tiger work:
     few transition rows at the corners (max 46 on ~16 px).
   - New Tiger AppKit MD5s: `bfc72fa22f39834f1f5ff60167a4309f` (VM
     build) and `650c6ec24d2d4e57ec756ca25da4a138` (real-Mac build);
-    `deploylib.py` TIGER_VARIANTS/TARGETS_TIGER updated.  NOT deployed
-    to the real Mac (VM-only until explicitly approved).
+    `deploylib.py` TIGER_VARIANTS/TARGETS_TIGER updated.  Deployed to
+    the real PowerBook G4 on user approval; installed AppKit MD5 and
+    post-reboot health verified.
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
