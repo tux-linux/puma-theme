@@ -1439,6 +1439,39 @@ Remaining Tiger work:
   safety belt (no behaviour change for normal rects).  Same MD5s
   updated: `5ff3ce63a7e27c567d4f433496034591` (VM build),
   `d0250518f0e3846989b54f02252be3e6` (real-Mac build).
+- Tab strip pixel match vs Puma (Tiger VM-verified, iterative):
+  - `slwi_word`/`srwi_word` helpers had MB/ME swapped, so `var*4`/`var*2`
+    shifted the wrong way and every tab used unselected cap/fill sizes
+    (caps 3px high, fill/cap edges off).  Fixed the RLWINM encodings
+    (slwi: SH=n, MB=0, ME=31-n; srwi: SH=32-n, MB=n, ME=31).
+  - caveJ rewritten (v3): instead of NSColor pattern colour/phase, draw
+    each tab from the theme images through `drawslice`: left cap half
+    (src 0..half at rect.x) and right cap half (src half.. at
+    rect.x+w-half), full image height at top=rect.y-var, then an 8px
+    tiled fill (8x27 selected / 8x25 unselected, full height including
+    alpha rows) from rect.x+half to rect.x+w-half.  This matches Puma's
+    alpha compositing and removes the pattern-phase stalls.
+  - caveI bar: kind-108 caps are 1px columns at bar.x and bar.x+w-1
+    (not a 2px stretched strip) and the 8x10 fill is tiled 8px from
+    bar.x+1 to bar.x+w-2 with tile col0 at bar.x+1 and full 10 rows
+    (rows 6..9 are the alpha shadow), not stretched across w-4.
+  - Both tiled fills share a `tileslice` subroutine (r3=image, start in
+    0x120, end in 0x124; last partial tile clipped; NaN/unordered exit),
+    keeping the cave at 3120 bytes (8 bytes free).
+  - Probe window diff vs Puma: 6,665 (after shift fix) -> 4,657 (caveJ
+    v3) -> 2,705 (bar tiling).  All tab-area pixels outside the label
+    glyph rows (y 708..721) are now identical to Puma (caps, fill, pane
+    border, tab bar).  Remaining diff: stock Tiger selected-text colour
+    1,530 px (Tiger `[NSColor selectedTextBackgroundColor]` =
+    (0.7098,0.8353,1.0) blue vs Puma's grey (0.76,0.76,0.76), measured
+    on both VMs), tab-label glyph AA ~700 px (Tiger vs Puma Lucida
+    Grande rendering), and 475 px of border shadow strips/corners, mostly
+    +-1 rounding from stretching the 8px-wide kind-109 slices plus a
+    few transition rows at the corners (max 46 on ~16 px).
+  - New Tiger AppKit MD5s: `bfc72fa22f39834f1f5ff60167a4309f` (VM
+    build) and `650c6ec24d2d4e57ec756ca25da4a138` (real-Mac build);
+    `deploylib.py` TIGER_VARIANTS/TARGETS_TIGER updated.  NOT deployed
+    to the real Mac (VM-only until explicitly approved).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
