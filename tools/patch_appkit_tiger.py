@@ -64,7 +64,14 @@ NSView window ivar (+0x30), NSWindow flags (+0x70 bit 0x08000000) and
 NSApp+0x34 bit 0x20000000.  NSTabView -_windowChangedKeyState is
 patched to call setNeedsDisplay:YES instead of redrawing only
 _themeTabAndBarArea, so the bar and tabs both repaint when the window
-gains/loses key status.
+gains/loses key status.  Pressed tabs (NSTabViewItem tab state 2) use the
+Puma pressed art: kind 107 with theme part 2 (darker grey), while the
+selected/unselected geometry still comes from state 0/1; a held or
+dragged tab header matches Puma.  _setNeedsDisplayForTabViewItem:'s
+tab-rect call gets its selectable-tab rect height expanded by 2px
+(kind 106 selected art is 27px tall vs the 25px rect) so tab switches
+also invalidate and repaint the bottom two rows of the old/new selected
+tabs (no stale band after switching).
 
 In addition, the patch makes a held default push button render
 Puma's dark pressed appearance: the rounded-bezel pulse path's
@@ -107,8 +114,8 @@ import struct
 # Two security-updated Tiger 10.4.11 AppKit builds share identical __text;
 # only Mach-O header metadata (UUID/timestamps/version) differs.
 OUTPUT_BY_INPUT = {
-    "fc21c17e608a4e81d9fc995e9340b76e": "a03ed922b0de1214393f0134d0efe6e4",
-    "3a0b176dd3e8cea67364f9b3248088d0": "8ced7011131f5830f3cd3b70750cf76e",
+    "fc21c17e608a4e81d9fc995e9340b76e": "1ef1c8bdce512eb502fe02f250305c5e",
+    "3a0b176dd3e8cea67364f9b3248088d0": "213599672ee898320f9e176d67fa20ac",
 }
 
 TEXT_VMADDR = 0x93789000
@@ -675,12 +682,17 @@ def build_cave() -> bytes:
     a.emit(stwu(1, -0x60, 1))
     a.emit(stw(4, 0x44, 1))  # self
     a.emit(stw(6, 0x4C, 1))  # item
+    a.emit(stw(12, 0x50, 1))  # PIC anchor (r12 is volatile across body call)
     # Call the body at entry+4 (the entry word is now the branch here);
     # preset r0 to the return address, as the body saves r0 as its LR.
-    # (r11 is volatile; no save needed.)
-    a.emit(bl_word(a.cur, a.cur + 4))
-    a.emit(mflr(11))
-    a.emit(addi(0, 11, 12))
+    # r12 is the method's PIC anchor, so the continuation address is a
+    # fixed offset from it (no bl/mflr dance needed).
+    cont = a.cur + 12
+    delta = cont - 0x93996820
+    hi = (delta + 0x8000) >> 16
+    lo = delta - (hi << 16)
+    a.emit(addis(11, 12, hi))
+    a.emit(addi(0, 11, lo))
     a.bl(TAB_RECT_ENTRY + 4)
     # r3 = return buffer with adjusted rect; self is saved r4 at 0x44(r1).
     a.emit(lwz(11, 0x44, 1))
@@ -691,23 +703,59 @@ def build_cave() -> bytes:
     # offset gives: subtract 4 for the selected item instead.
     # Item state ivar at +0x1C: 0 = selected, 1 = not (verified by
     # dumping NSTabViewItem memory for selected/unselected items).
+    # Load the double literals relative to the saved method anchor
+    # (0x50(r1) = 0x93996820); r12 is volatile across the body call.
+    d4 = TAB_RECT_FOUR - 0x93996820
+    hi4 = (d4 + 0x8000) >> 16
+    lo4 = d4 - (hi4 << 16)
+    d5 = TAB_RECT_FIVE - 0x93996820
+    hi5 = (d5 + 0x8000) >> 16
+    lo5 = d5 - (hi5 << 16)
     a.emit(lwz(11, 0x4C, 1))  # item
     a.emit(lwz(11, 0x1C, 11))
     a.emit(cmpwi(11, 0))
     a.bne("caveH_sub5")
-    a.load_abs(11, TAB_RECT_FOUR)
-    a.emit(0xC82B0000)  # lfd f1, 0(r11)
+    a.emit(lwz(11, 0x50, 1))
+    a.emit(addis(11, 11, hi4))
+    a.emit(lfd_word(1, 11, lo4))
     a.emit(0xC0030004)  # lfs f0, 4(r3)
     a.emit(0xEC000828)  # fsubs f0, f0, f1
     a.emit(0xD0030004)  # stfs f0, 4(r3)
     a.b("caveH_done")
     a.label("caveH_sub5")
-    a.load_abs(11, TAB_RECT_FIVE)
-    a.emit(0xC82B0000)  # lfd f1, 0(r11)
+    a.emit(lwz(11, 0x50, 1))
+    a.emit(addis(11, 11, hi5))
+    a.emit(lfd_word(1, 11, lo5))
     a.emit(0xC0030004)  # lfs f0, 4(r3)
     a.emit(0xEC000828)  # fsubs f0, f0, f1
     a.emit(0xD0030004)  # stfs f0, 4(r3)
     a.label("caveH_done")
+    # The selected tab art is 27px tall (kind 106) but Tiger's tab rect
+    # is 25px high.  When _setNeedsDisplayForTabViewItem: asks for the
+    # rect (return address 0x938a3320), expand its height by 2px so the
+    # bottom two rows of selected art are invalidated too.  Other
+    # callers (labels, hit testing) keep the stock 25px rect.
+    # Compare the saved caller LR (0x68(r1)) with the expected return
+    # address using the saved method anchor (0x50(r1)) + delta.
+    dlr = 0x938A3320 - 0x93996820
+    hilr = (dlr + 0x8000) >> 16
+    lolr = dlr - (hilr << 16)
+    a.emit(lwz(10, 0x68, 1))
+    a.emit(lwz(11, 0x50, 1))
+    a.emit(addis(11, 11, hilr))
+    a.emit(addi(11, 11, lolr))
+    a.emit((31 << 26) | (10 << 16) | (11 << 11))  # cmpw cr0,r10,r11
+    a.bne("caveH_noexpand")
+    # float 2.0 literal at 0x93dbcaf4, relative to r11 (0x938a3320).
+    d2 = 0x93DBCAF4 - 0x938A3320
+    hi2 = (d2 + 0x8000) >> 16
+    lo2 = d2 - (hi2 << 16)
+    a.emit(addis(11, 11, hi2))
+    a.emit(lfs_word(1, 11, lo2))
+    a.emit(lfs_word(0, 3, 12))
+    a.emit(fadds_word(0, 0, 1))
+    a.emit(stfs_word(0, 3, 12))
+    a.label("caveH_noexpand")
     a.emit(lwz(0, 0x68, 1))
     a.emit(addi(1, 1, 0x60))
     a.emit(0x7C0803A6)  # mtlr r0
@@ -819,8 +867,9 @@ def build_cave() -> bytes:
     a.emit(lfs_word(1, 1, 0xA4))
     a.emit(fadds_word(0, 0, 1))
     a.emit(stfs_word(0, 1, 0x12C))
-    # rem/anchorY in integer arithmetic:
-    # rem = fillTopWin mod 8; anchorY = fill.y - rem + 4  (slots/floats)
+    # rem = fillTopWin mod 8; anchorY = fill.y - rem + 4 matched the
+    # tile's period-4 rows; Puma's pane tile rows sit two rows later,
+    # so use +6 instead (+4+2).
     a.emit(lfs_word(0, 1, 0x12C))
     a.emit(fctiwz_word(0, 0))
     a.emit(stfd_word(0, 1, 0x130))
@@ -830,13 +879,13 @@ def build_cave() -> bytes:
     a.emit(addi(10, 0, 8))
     a.emit(mullw_word(11, 11, 10))
     a.emit(subf_word(11, 11, 9))  # rem = fillTop - 8*(fillTop/8)
-    # anchorInt = int(fill.y) - rem + 4
+    # anchorInt = int(fill.y) - rem
     a.emit(lfs_word(0, 1, 0xA4))
     a.emit(fctiwz_word(0, 0))
     a.emit(stfd_word(0, 1, 0x130))
     a.emit(lwz(10, 0x134, 1))
     a.emit(subf_word(10, 11, 10))
-    a.emit(addi(10, 10, 4))
+    a.emit(addi(10, 10, 6))
     # float(anchorInt) via 2^52 trick with exact 2^52 double
     a.emit(lis_word(11, 0x4330))
     a.emit(stw(11, 0x130, 1))
@@ -1251,7 +1300,7 @@ def build_cave() -> bytes:
     # Frame 0x140: 0x70 self, 0x78 item, 0x94 saved r12, 0x98 var,
     # 0x9C kind, 0xA0 tabRect(x,y,w,h), 0xB0 top, 0xB8 dest, 0xC8 src,
     # 0xD8 capsImg, 0xDC fillImg, 0xE0 1.0, 0xE4 capW, 0xE8 imgH,
-    # 0xEC half, 0xF0 1.0, 0xF4 0.0, 0xF8 8.0, 0xFC -1.0,
+    # 0xEC half, 0xF0 1.0, 0xF4 0.0, 0xF8 pressed part, 0xFC -1.0,
     # 0x100 endx, 0x104 limit; drawslice uses 0x130/0x134/0x138.
     a.label("caveJ")
     a.emit(mflr(0))
@@ -1267,8 +1316,6 @@ def build_cave() -> bytes:
     a.emit(stw(11, 0xE0, 1))  # 1.0 (selected top offset)
     a.emit(lis_word(11, 0xBF80))
     a.emit(stw(11, 0xFC, 1))  # -1.0
-    a.emit(lis_word(11, 0x4100))
-    a.emit(stw(11, 0xF8, 1))  # 8.0 (tile step)
     # top tabs only? tabViewType ivar at self+0x5c must be 0
     a.emit(lwz(11, 0x70, 1))
     a.emit(lwz(11, 0x5C, 11))
@@ -1282,10 +1329,18 @@ def build_cave() -> bytes:
     a.emit(lwz(6, 0x78, 1))
     a.bl("caveH")
     a.emit(lwz(12, 0x94, 1))
-    # var = selected ? 1 : 0  (item state ivar +0x1C: 0 = selected)
+    # Item state at +0x1C: 0 = selected, 1 = unselected, 2 = pressed.
+    # var = (state == 0) ? 1 : 0: kind = 107 - var (106 selected /
+    # 107 unselected or pressed).  Pressed uses kind 107 theme part 2
+    # (darker pressed art) with var 0 geometry and variation 0; part is
+    # (state & 2), stored in scratch slot 0xF8.  (state 2^xor 1 was a
+    # bogus var 3 -> kind 104; Puma instead selects part 2.)
     a.emit(lwz(11, 0x78, 1))
     a.emit(lwz(11, 0x1C, 11))
-    a.emit(0x696B0001)  # xori r11,r11,1
+    a.emit((28 << 26) | (11 << 21) | (10 << 16) | 2)  # andi. r10,r11,2
+    a.emit(stw(10, 0xF8, 1))  # pressed part = state & 2
+    a.emit((8 << 26) | (11 << 21) | (11 << 16) | 2)  # subfic r11,r11,2
+    a.emit(srwi_word(11, 11, 1))  # var = (2 - state) >> 1
     a.emit(stw(11, 0x98, 1))
     # variation for the theme art: selected tab uses 1 when the window
     # is key and the app active, 7 when inactive; unselected uses 0.
@@ -1316,18 +1371,18 @@ def build_cave() -> bytes:
     a.emit(addi(3, 0, 107))
     a.emit(subf_word(3, 11, 3))  # kind = 107 - var (106 sel / 107 un)
     a.emit(stw(3, 0x9C, 1))
-    # fetch caps image (kind, part 0, subfield 0x200, var/variation)
+    # fetch caps image (kind, part = 0 or 2, subfield 0x200, var/variation)
     a.emit(lwz(3, 0x9C, 1))
-    a.emit(addi(4, 0, 0))
+    a.emit(lwz(4, 0xF8, 1))
     a.emit(addi(5, 0, 0x200))
     a.emit(addi(6, 0, 0))
     a.emit(lwz(7, 0x104, 1))
     a.bl(TAB_CAPS_WRAPPER)
     a.emit(stw(3, 0xD8, 1))
     # fetch fill colour then its patternImage (8x27 / 8x25 tile);
-    # inactive selected foreground fill uses theme part 3 (pxm#2399)
+    # pressed part 2; inactive selected foreground fill uses theme part 3
     a.emit(lwz(3, 0x9C, 1))
-    a.emit(addi(4, 0, 0))
+    a.emit(lwz(4, 0xF8, 1))
     a.emit(addi(5, 0, 0x200))
     a.emit(lwz(6, 0x104, 1))
     a.emit(cmpwi(6, 7))
@@ -1409,11 +1464,14 @@ def build_cave() -> bytes:
     a.b("caveJ_doorig")
     a.label("caveJ_doorig")
     # entry args (r3-r10) are untouched on this path: the branch here
-    # precedes every instruction that writes them
-    a.load_abs(12, 0x93996A00)
-    a.emit(bl_word(a.cur, a.cur + 4))
-    a.emit(mflr(11))
-    a.emit(addi(0, 11, 12))  # return address of the bl right below
+    # precedes every instruction that writes them.  r12 is still the
+    # _drawThemeTab PIC anchor (0x93996A00).
+    cont = a.cur + 12
+    delta = cont - 0x93996A00
+    hi = (delta + 0x8000) >> 16
+    lo = delta - (hi << 16)
+    a.emit(addis(11, 12, hi))
+    a.emit(addi(0, 11, lo))
     a.bl(TAB_DRAW_ENTRY + 4)
     a.b("caveJ_exit")
     a.label("caveI_done")

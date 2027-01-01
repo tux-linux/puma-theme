@@ -290,8 +290,12 @@ mechanisms:
   via `NSImage drawInRect:fromRect:` (`drawslice`/`tileslice`), draws the
   kind-109 pane border and kind-108 tab bar, moves label rects up 2px,
   fetches inactive variation 7 / fill part 3 when the window is not key,
-  and redirects `-_windowChangedKeyState` to redraw the whole tab view on
-  key changes.  The cave lives in the 3120-byte header padding.
+  draws pressed tabs (state 2) with kind-107 theme part 2, expands
+  `_tabRectForTabViewItem:`'s rect height by 2px for
+  `_setNeedsDisplayForTabViewItem:` so switching repaints the full 27px
+  selected-tab art, and redirects `-_windowChangedKeyState` to redraw the
+  whole tab view on key changes.  The cave lives in the 3140-byte header
+  padding.
 - **HIToolbox:** menu-title background tile gating, scoped
   `CGContextSetShadow` for Puma menu-title/Carbon push-button shadows, and
   the frame/toolbar caves; menus retain Puma's blue highlight and white

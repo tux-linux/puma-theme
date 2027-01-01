@@ -1526,6 +1526,54 @@ Remaining Tiger work:
     calling `wait_up()`.  Verified on the Tiger VM: reboot_and_wait took
     ~105s with `kern.boottime` changed; full `revert.py tiger` then
     restored, rebooted itself, and verified pristine MD5s (load 1.32).
+- Pressed-tab art + post-switch stale-band fix (Tiger VM-verified):
+  - Pressed tab: NSTabViewItem's state ivar (+0x1C) is 0=selected,
+    1=unselected, 2=pressed.  Puma's `_drawThemeTab:withState:inRect:`
+    uses kind 106 for state 0 and kind 107 for states 1/2; part 0 for
+    unselected, part 2 for pressed (Secondary Tab pressed art, pxm#2400/
+    2413 state 1: 193 grey vs 213 normal) and variation 0; inactive
+    selected uses part 3/variation 7.  The earlier caveJ mapped states
+    1/2 to the same unselected art, so pressing or dragging a tab header
+    never drew Puma's pressed tab.  caveJ now sets var=(2-state)>>1
+    (selected geometry 1, unselected/pressed 0) and part=state&2 in
+    scratch slot 0xF8; caps and fill fetches take part from 0xF8
+    (inactive selected fill still overrides to part 3).  Verified on the
+    Tiger VM: a held unselected tab and a dragged tab (same-tab drag;
+    Two->Three drag) darken the pressed tab with Puma's pixels (192/193
+    levels), the old pressed tab returns to normal when the pressed item
+    moves to Three, and pressing the selected tab leaves it unchanged.
+  - Stale 2-row band after switching: kind-106 selected tab art is 27px
+    tall but `_tabRectForTabViewItem:` returned h=25, so
+    `_setNeedsDisplayForTabViewItem:` invalidated only 25px and left the
+    bottom two rows of the old/new selected tab art stale at the tab
+    strip after release.  caveH now checks its caller LR (0x938A3320)
+    and expands the returned rect height by 2px only for that caller
+    using the float 2.0 literal at 0x93DBCAF4; direct calls (layout,
+    labels, hit-testing) still get h=25.  A direct-call rect probe
+    confirmed h=25 and the invalidation path repaints the full 27px art.
+    Clicking Two after One now equals a freshly opened TwoProbe
+    selected-Two window exactly (0 px difference in the probe crop),
+    and a One->Two->Three->One click sequence ends identical to the
+    initial capture (0 px difference); the stale rows now match Puma.
+  - PIC-anchor fix: r12 is not preserved across the body call in caveH
+    (objc_msgSend clobbers it inside `_setNeedsDisplayForTabViewItem:`),
+    so caveH saves r12 at 0x50(r1) and addresses the 4.0/5.0/2.0
+    literals relative to that; caveJ_orig still uses the `_drawThemeTab`
+    r12 anchor.  Non-top tab fallback verified with an
+    NSLeftTabsBezelBorder probe (no crash/hang).
+  - Probe diffs vs Puma: initial and clicked Two tabs region 362px (same
+    as before; tab-label glyph AA residual only), pane border 60px, pane
+    interior 703/752px (text AA), pressed held/drag states match Puma's
+    pressed art pixels (cursor overlays account for the remaining diff
+    in cursor-inclusive Puma captures).  Other static residuals
+    unchanged (titlebar tone/glyph AA, selected text colour,
+    border-shadow rounding).
+  - New Tiger AppKit MD5s: `1ef1c8bdce512eb502fe02f250305c5e` (VM build)
+    and `213599672ee898320f9e176d67fa20ac` (real-Mac build);
+    `deploylib.py` TIGER_VARIANTS/TARGETS_TIGER and
+    `patch_appkit_tiger.py` OUTPUT_BY_INPUT updated.  Deployed to the
+    Tiger VM only; real PowerBook G4 left on the previous user-reverted
+    pristine AppKit (no deploy without approval).
 
 ## Tiger first-boot-after-deploy CPU storm / intermittent hang
 
